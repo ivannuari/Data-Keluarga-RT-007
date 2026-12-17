@@ -826,7 +826,10 @@
       ico.innerHTML = TAB_ICONS[t.id] || "";
       nav.append(h("button", {
         type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === cur),
-        onclick: function () { if (location.hash === "#" + t.id) renderAll(); else location.hash = t.id; }
+        onclick: function () {
+          if (t.id === "atur" && !pDirty() && !state.pLoading) state.pLoadedKey = null;
+          if (location.hash === "#" + t.id) renderAll(); else location.hash = t.id;
+        }
       }, ico, h("span", { class: "tlabel" }, t.label)));
     });
   }
@@ -3746,6 +3749,21 @@
     }
   }
 
+  function initRondaSync() {
+    if (!sb || !sb.channel) return;
+    try {
+      sb.channel("ronda-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "ronda_jadwal" }, function () {
+          loadRonda();
+          if (canAturRonda() && state.pKey && !pDirty() && !state.pSaving) loadAtur();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "ronda_absen" }, function () {
+          loadRonda();
+        })
+        .subscribe();
+    } catch (e) { /* abaikan jika realtime tidak aktif */ }
+  }
+
   // ---------- mulai ----------
   resetForm(false);
   resetGForm();
@@ -3774,8 +3792,10 @@
   loadBerita();
   loadTahap3();
   initPushNotifications();
+  initRondaSync();
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && !state.saving && !state.editing && !state.bSaving && !state.bEdit) { loadAll(); loadBerita(); }
     if (document.visibilityState === "visible" && tahap3Idle()) loadTahap3();
+    if (document.visibilityState === "visible" && canAturRonda() && state.pKey && !pDirty() && !state.pSaving) loadAtur();
   });
 })();
