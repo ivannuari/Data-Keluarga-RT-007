@@ -403,6 +403,31 @@
       <div class="tile main"><span class="lbl">Saldo akhir</span><strong class="val num" id="s-close">Rp 0</strong></div>
     </section>
 
+    <section class="fcharts" id="f-charts" aria-label="Grafik keuangan" hidden>
+      <article class="panel fchart-card">
+        <header>
+          <div>
+            <h2>Arus kas bulanan</h2>
+            <span class="hint" id="fc-bar-sub">Perbandingan pemasukan &amp; pengeluaran</span>
+          </div>
+          <div class="fchart-legend" aria-hidden="true">
+            <span class="fc-leg in">Pemasukan</span>
+            <span class="fc-leg out">Pengeluaran</span>
+          </div>
+        </header>
+        <div id="fc-bar-wrap" class="fchart-svgwrap"></div>
+      </article>
+      <article class="panel fchart-card">
+        <header>
+          <div>
+            <h2>Proporsi periode ini</h2>
+            <span class="hint" id="fc-donut-sub"></span>
+          </div>
+        </header>
+        <div id="fc-donut-wrap" class="fchart-donut-wrap"></div>
+      </article>
+    </section>
+
     <section class="panel" id="adminPanel" hidden aria-labelledby="form-title">
       <header>
         <h2 id="form-title">Catat transaksi</h2>

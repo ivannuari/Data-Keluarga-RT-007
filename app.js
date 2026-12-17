@@ -205,10 +205,163 @@
     dl.textContent = "";
     Object.keys(seen).sort().forEach(function (p) { dl.append(h("option", { value: p })); });
   }
+  function svgEl(tag, attrs, kids) {
+    var el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { el.setAttribute(k, String(attrs[k])); });
+    if (kids) kids.forEach(function (c) { if (c != null) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function shortRp(n) {
+    if (n >= 1000000) return (n / 1000000).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt";
+    if (n >= 1000) return Math.round(n / 1000).toLocaleString("id-ID") + " rb";
+    return String(n);
+  }
+  function shortMonth(key) {
+    var p = key.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, 1).toLocaleDateString("id-ID", { month: "short", year: "2-digit" });
+  }
+  function renderBarChart() {
+    var wrap = $("#fc-bar-wrap");
+    wrap.textContent = "";
+    var byMonth = {};
+    validTx().forEach(function (t) {
+      var m = t.tanggal.slice(0, 7);
+      if (!byMonth[m]) byMonth[m] = { masuk: 0, keluar: 0 };
+      if (t.jenis === "masuk") byMonth[m].masuk += t.nominal;
+      else byMonth[m].keluar += t.nominal;
+    });
+    var keys = Object.keys(byMonth).sort().slice(-6);
+    if (!keys.length) return;
+    $("#fc-bar-sub").textContent = keys.length > 1
+      ? keys.length + " bulan terakhir (klik batang untuk pilih periode)"
+      : monthLabel(keys[0]);
+
+    var W = 460, H = 200, padL = 46, padR = 12, padT = 16, padB = 28;
+    var cw = W - padL - padR, ch = H - padT - padB;
+    var maxVal = 1;
+    keys.forEach(function (k) { maxVal = Math.max(maxVal, byMonth[k].masuk, byMonth[k].keluar); });
+    // Bulatkan batas atas sumbu Y agar rapi
+    var mag = Math.pow(10, Math.floor(Math.log10(maxVal)));
+    maxVal = Math.ceil(maxVal / mag) * mag;
+
+    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "fchart-svg", role: "img", "aria-label": "Grafik batang pemasukan dan pengeluaran bulanan" });
+    for (var g = 0; g <= 3; g++) {
+      var val = (maxVal / 3) * g;
+      var y = padT + ch - (ch * g) / 3;
+      svg.appendChild(svgEl("line", { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), class: "fc-grid" }));
+      svg.appendChild(svgEl("text", { x: padL - 6, y: (y + 4).toFixed(1), "text-anchor": "end", class: "fc-ax" }, [shortRp(val)]));
+    }
+
+    var slotW = cw / keys.length;
+    var bw = Math.min(22, Math.max(10, Math.floor((slotW - 14) / 2)));
+    var gap = 4;
+    keys.forEach(function (k, idx) {
+      var d = byMonth[k];
+      var cx = padL + slotW * idx + slotW / 2;
+      if (state.period === k) {
+        svg.appendChild(svgEl("rect", {
+          x: (padL + slotW * idx + 3).toFixed(1), y: padT - 4,
+          width: (slotW - 6).toFixed(1), height: ch + 6, rx: 6, class: "fc-hl"
+        }));
+      }
+      var hIn = Math.max(d.masuk > 0 ? 3 : 0, (d.masuk / maxVal) * ch);
+      var hOut = Math.max(d.keluar > 0 ? 3 : 0, (d.keluar / maxVal) * ch);
+      var xIn = cx - bw - gap / 2, xOut = cx + gap / 2;
+      var tip = monthLabel(k) + "\nPemasukan: " + rp(d.masuk) + "\nPengeluaran: " + rp(d.keluar);
+
+      var rIn = svgEl("rect", { x: xIn.toFixed(1), y: (padT + ch - hIn).toFixed(1), width: bw, height: hIn.toFixed(1), rx: 4, class: "fc-bar-in" }, [svgEl("title", {}, [tip])]);
+      var rOut = svgEl("rect", { x: xOut.toFixed(1), y: (padT + ch - hOut).toFixed(1), width: bw, height: hOut.toFixed(1), rx: 4, class: "fc-bar-out" }, [svgEl("title", {}, [tip])]);
+      function pickMonth() { state.period = k; state.periodChosen = true; renderFinance(); }
+      rIn.addEventListener("click", pickMonth);
+      rOut.addEventListener("click", pickMonth);
+      svg.appendChild(rIn);
+      svg.appendChild(rOut);
+      svg.appendChild(svgEl("text", {
+        x: cx.toFixed(1), y: H - 8, "text-anchor": "middle",
+        class: "fc-ax" + (state.period === k ? " fc-ax-act" : "")
+      }, [shortMonth(k)]));
+    });
+    wrap.appendChild(svg);
+  }
+  function renderDonutChart(c) {
+    var wrap = $("#fc-donut-wrap");
+    wrap.textContent = "";
+    $("#fc-donut-sub").textContent = monthLabel(state.period);
+    var total = c.masuk + c.keluar;
+    var pctIn = total ? Math.round((c.masuk / total) * 100) : 0;
+    var pctOut = total ? 100 - pctIn : 0;
+
+    var r = 46, circ = 2 * Math.PI * r;
+    var lenIn = total ? (c.masuk / total) * circ : 0;
+    var lenOut = total ? circ - lenIn : 0;
+    var svg = svgEl("svg", { viewBox: "0 0 124 124", width: 124, height: 124, role: "img", "aria-label": "Proporsi pemasukan dan pengeluaran" });
+    svg.appendChild(svgEl("circle", { cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--track)", "stroke-width": 16 }));
+    if (total > 0) {
+      if (lenOut > 0) {
+        svg.appendChild(svgEl("circle", {
+          cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--out)", "stroke-width": 16,
+          "stroke-dasharray": lenOut.toFixed(2) + " " + circ.toFixed(2),
+          "stroke-dashoffset": (-lenIn).toFixed(2),
+          transform: "rotate(-90 62 62)"
+        }));
+      }
+      if (lenIn > 0) {
+        svg.appendChild(svgEl("circle", {
+          cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--in)", "stroke-width": 16,
+          "stroke-dasharray": lenIn.toFixed(2) + " " + circ.toFixed(2),
+          transform: "rotate(-90 62 62)"
+        }));
+      }
+    }
+    var ringBox = h("div", { class: "fc-ring-box" },
+      svg,
+      h("div", { class: "fc-ring-center" },
+        h("strong", {}, total ? pctIn + "%" : "0%"),
+        h("span", {}, "Masuk")));
+    var stats = h("div", { class: "fc-donut-stats" },
+      h("div", { class: "fc-stat in" }, h("span", { class: "lbl" }, "Masuk (" + pctIn + "%)"), h("strong", {}, rp(c.masuk))),
+      h("div", { class: "fc-stat out" }, h("span", { class: "lbl" }, "Keluar (" + pctOut + "%)"), h("strong", {}, rp(c.keluar))),
+      h("div", { class: "fc-stat" }, h("span", { class: "lbl" }, "Selisih"), h("strong", { style: "color:" + (c.masuk - c.keluar >= 0 ? "var(--in)" : "var(--out)") }, (c.masuk - c.keluar >= 0 ? "+" : "-") + rp(Math.abs(c.masuk - c.keluar)))));
+    wrap.append(h("div", { class: "fc-donut-top" }, ringBox, stats));
+
+    // Top 4 pos pemasukan/pengeluaran terbesar pada periode terpilih
+    var posMap = {};
+    c.rows.forEach(function (t) {
+      var label = (t.pihak || "Lainnya").trim();
+      var key = t.jenis + "|" + label;
+      if (!posMap[key]) posMap[key] = { jenis: t.jenis, label: label, total: 0 };
+      posMap[key].total += t.nominal;
+    });
+    var topPos = Object.keys(posMap).map(function (k) { return posMap[k]; })
+      .sort(function (a, b) { return b.total - a.total; }).slice(0, 4);
+    if (topPos.length) {
+      var maxP = topPos[0].total || 1;
+      var bd = h("div", { class: "fc-breakdown" }, h("span", { class: "fc-bd-title" }, "Pos terbesar periode ini"));
+      topPos.forEach(function (p) {
+        var pct = Math.max(4, Math.round((p.total / maxP) * 100));
+        bd.append(h("div", { class: "fc-bd-row" },
+          h("div", { class: "fc-bd-head" },
+            h("span", { class: "fc-bd-name" }, (p.jenis === "masuk" ? "+ " : "- ") + p.label),
+            h("span", { class: "fc-bd-val" }, rp(p.total))),
+          h("div", { class: "fc-bd-track" },
+            h("div", { class: "fc-bd-fill " + (p.jenis === "masuk" ? "in" : "out"), style: "width:" + pct + "%" }))));
+      });
+      wrap.append(bd);
+    }
+  }
+  function renderCharts(c) {
+    var box = $("#f-charts");
+    var show = !!(state.loaded && !state.loadError && validTx().length);
+    box.hidden = !show;
+    if (!show) return;
+    renderBarChart();
+    renderDonutChart(c);
+  }
   function renderFinance() {
     renderPeriod();
     var c = compute(state.period);
     renderSummary(c);
+    renderCharts(c);
     renderTable(c);
     renderPihakList();
     $("#exportbar").hidden = !(state.loaded && !state.loadError);
