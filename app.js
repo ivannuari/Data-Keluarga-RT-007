@@ -323,7 +323,7 @@
     // Data warga hanya dimuat untuk pengurus. Pengunjung biasa tidak pernah meminta tabel ini.
     if (state.staff) { if (!state.wLoaded) loadWarga(); } else { clearWarga(); }
     if (state.admin) { if (!state.gLoaded) loadPengurus(); } else { clearPengurus(); }
-    if (!state.admin) clearRondaAdmin();
+    if (!canAturRonda()) clearRondaAdmin();
     if (state.admin) { if (!state.iAdmLoaded) loadIklanAdmin(); } else { clearIklanAdmin(); }
     loadRonda();
     // Pengurus membaca tabel laporan lengkap, warga membaca tampilan publik.
@@ -640,11 +640,12 @@
     { id: "keuangan", label: "Keuangan" },
     { id: "inventaris", label: "Inventaris" },
     { id: "warga", label: "Data Warga", staff: true },
-    { id: "atur", label: "Atur Ronda", admin: true },
+    { id: "atur", label: "Atur Ronda", ronda: true },
     { id: "iklan", label: "Iklan", admin: true },
     { id: "pengurus", label: "Pengurus", admin: true }
   ];
-  function tabsFor() { return TABS.filter(function (t) { return (!t.admin || state.admin) && (!t.staff || state.staff); }); }
+  function canAturRonda() { return state.admin || state.role === "pic"; }
+  function tabsFor() { return TABS.filter(function (t) { return (!t.admin || state.admin) && (!t.staff || state.staff) && (!t.ronda || canAturRonda()); }); }
   function activeTab() {
     var t = (location.hash || "").slice(1);
     return tabsFor().some(function (x) { return x.id === t; }) ? t : "beranda";
@@ -2618,7 +2619,7 @@
   // ---------- tab Ronda ----------
   async function loadRonda() {
     if (!sb) return;
-    var my = ++rSeq, admin = state.admin, key = monthStart(jakartaToday());
+    var my = ++rSeq, admin = canAturRonda(), key = monthStart(jakartaToday());
     try {
       if (admin) {
         var dates = [1, 2, 3, 4].map(function (k) { return sabtuKe(key, k); });
@@ -2651,7 +2652,7 @@
   }
   function rondaRows() {
     var key = monthStart(jakartaToday());
-    if (state.admin && state.rdSrc === "admin") {
+    if (canAturRonda() && state.rdSrc === "admin") {
       var byId = {}; state.warga.forEach(function (w) { byId[w.id] = w; });
       var ab = {}; state.rdA.forEach(function (x) { ab[x.tanggal + "|" + x.warga_id] = x; });
       return state.rdJ.map(function (j) {
@@ -2698,7 +2699,7 @@
     if (!state.rdLoaded) { grid.append(h("p", { class: "empty card" }, "Memuat jadwal ronda...")); return; }
     var rows = rondaRows();
     if (!rows.length) {
-      grid.append(h("p", { class: "empty card" }, state.admin
+      grid.append(h("p", { class: "empty card" }, canAturRonda()
         ? "Jadwal bulan ini belum disusun. Buka tab Atur Ronda untuk menyusunnya."
         : "Jadwal ronda bulan ini belum disusun oleh pengurus."));
       return;
@@ -2722,7 +2723,7 @@
       list.forEach(function (r) {
         var li = h("li", { class: "rrow" },
           h("div", { class: "rwho" }, h("strong", {}, r.nama), h("span", { class: "sub2" }, r.no_rumah ? "No. " + r.no_rumah : "")));
-        if (state.admin && r.id) {
+        if (canAturRonda() && r.id) {
           var sel = h("select", { "aria-label": "Status " + r.nama, class: "rsel st-" + (r.status || "none") },
             h("option", { value: "" }, "Belum dicatat"),
             RSTAT.map(function (s) { return h("option", { value: s[0] }, s[1]); }));
@@ -2756,7 +2757,7 @@
   }
   function pSelIds() { return Object.keys(state.pSel).filter(function (k) { return state.pSel[k]; }); }
   async function loadAtur() {
-    if (!sb || !state.admin || state.pLoading) return;
+    if (!sb || !canAturRonda() || state.pLoading) return;
     var my = ++pSeq, key = state.pKey;
     state.pLoading = true;
     try {
@@ -2846,7 +2847,7 @@
     return c;
   }
   function renderAtur() {
-    if (!state.admin) return;
+    if (!canAturRonda()) return;
     if (!state.pKey) state.pKey = addMonths(monthStart(jakartaToday()), 1);
     var err = $("#p-error"), board = $("#p-board"), note = $("#p-notice");
     $("#p-month").textContent = monthLabel(state.pKey);
