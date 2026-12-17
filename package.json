@@ -1,0 +1,19 @@
+{
+  "name": "data-keluarga-rt007",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portal Data Warga RT 007/016 - Web & Android (Capacitor)",
+  "scripts": {
+    "sync:web": "node scripts/sync-web.js",
+    "cap:sync": "npm run sync:web && npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/push-notifications": "^6.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

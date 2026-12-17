@@ -331,6 +331,7 @@
     applyAuthUi();
     fillSettings();
     renderAll();
+    syncPushToken();
   }
   async function onLogin(ev) {
     ev.preventDefault();
@@ -399,26 +400,78 @@
     var m = /\.([a-z0-9]+)$/i.exec(f.name || "");
     return m ? EXT_TYPES[m[1].toLowerCase()] || null : null;
   }
+  async function loadImageForCanvas(file) {
+    if (window.createImageBitmap) {
+      try {
+        return await createImageBitmap(file, { imageOrientation: "from-image" });
+      } catch (e1) {
+        try {
+          return await createImageBitmap(file);
+        } catch (e2) { /* lanjut ke Image fallback */ }
+      }
+    }
+    return await new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("Gagal memuat gambar.")); };
+      img.src = url;
+    });
+  }
+  async function canvasToCompressedBlob(cv, mime, quality) {
+    return await new Promise(function (res) {
+      if (!cv.toBlob) { res(null); return; }
+      cv.toBlob(function (b) { res(b); }, mime, quality);
+    });
+  }
+  async function compressCanvas(cv, origSize) {
+    var mimes = ["image/webp", "image/jpeg"];
+    var qualities = [0.86, 0.80, 0.75];
+    var best = null;
+    for (var i = 0; i < mimes.length; i++) {
+      var mime = mimes[i];
+      for (var j = 0; j < qualities.length; j++) {
+        var blob = await canvasToCompressedBlob(cv, mime, qualities[j]);
+        if (!blob || blob.type !== mime) break;
+        if (!best || blob.size < best.blob.size) best = { blob: blob, type: mime };
+        if (!origSize || blob.size < origSize) return { blob: blob, type: mime };
+      }
+      if (best) return best;
+    }
+    return null;
+  }
   async function prepareFile(file, type) {
-    if (type.indexOf("image/") !== 0 || file.size < 500 * 1024) return { blob: file, type: type };
+    if (type.indexOf("image/") !== 0) return { blob: file, type: type };
+    var src = null;
     try {
-      var bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-      var max = 1800, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      src = await loadImageForCanvas(file);
+      var w = src.naturalWidth || src.width;
+      var h = src.naturalHeight || src.height;
+      if (!w || !h) throw new Error("Dimensi gambar tidak valid.");
+      var max = 1920, scale = Math.min(1, max / Math.max(w, h));
       var cv = document.createElement("canvas");
-      cv.width = Math.round(bmp.width * scale);
-      cv.height = Math.round(bmp.height * scale);
+      cv.width = Math.max(1, Math.round(w * scale));
+      cv.height = Math.max(1, Math.round(h * scale));
       var ctx = cv.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak tersedia.");
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
-      var blob = await new Promise(function (res) { cv.toBlob(res, "image/jpeg", 0.82); });
-      if (blob && blob.size < file.size) return { blob: blob, type: "image/jpeg" };
-    } catch (e) { /* pakai file asli */ }
-    return { blob: file, type: type };
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, 0, 0, cv.width, cv.height);
+      var out = await compressCanvas(cv, file.size);
+      if (!out) throw new Error("Kompresi gambar gagal.");
+      return out;
+    } catch (e) {
+      throw { code: "COMPRESS_ERROR", message: "Gambar gagal dikompres sebelum disimpan. Pastikan file gambar tidak rusak lalu coba lagi." };
+    } finally {
+      if (src && typeof src.close === "function") src.close();
+    }
   }
   function errText(e, fallback) {
     var code = e && (e.code || e.statusCode || e.status);
     var m = e && e.message ? String(e.message).toLowerCase() : "";
+    if (String(code) === "COMPRESS_ERROR") return e.message || "Gambar gagal dikompres sebelum disimpan.";
     if (String(code) === "23505") return "Data ini sudah ada (nomor yang sama sudah terdaftar).";
     if (String(code) === "42501" || String(code) === "403" || m.indexOf("row-level security") >= 0 || m.indexOf("not allowed") >= 0) {
       return "Anda tidak punya izin menyimpan data. Masuk dengan akun pengurus.";
@@ -1651,18 +1704,29 @@
   }
   // Foto kontak dipotong persegi di bagian tengah dan dikecilkan supaya ringan.
   async function prepareAvatar(file, type) {
+    var src = null;
     try {
-      var bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-      var side = Math.min(bmp.width, bmp.height), size = Math.min(480, side);
+      src = await loadImageForCanvas(file);
+      var w = src.naturalWidth || src.width;
+      var h = src.naturalHeight || src.height;
+      var side = Math.min(w, h), size = Math.min(480, side);
+      if (!size) throw new Error("Dimensi gambar tidak valid.");
       var cv = document.createElement("canvas");
       cv.width = size; cv.height = size;
       var ctx = cv.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak tersedia.");
       ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
-      var blob = await new Promise(function (res) { cv.toBlob(res, "image/jpeg", 0.85); });
-      if (blob) return { blob: blob, type: "image/jpeg" };
-    } catch (e) { /* pakai file asli */ }
-    return { blob: file, type: type };
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+      var out = await compressCanvas(cv, file.size);
+      if (!out) throw new Error("Kompresi gambar gagal.");
+      return out;
+    } catch (e) {
+      throw { code: "COMPRESS_ERROR", message: "Foto kontak gagal dikompres sebelum disimpan. Pastikan file gambar tidak rusak lalu coba lagi." };
+    } finally {
+      if (src && typeof src.close === "function") src.close();
+    }
   }
   function renderInfo() {
     $("#btn-kadd").hidden = !state.admin;
@@ -1814,6 +1878,7 @@
   }
   function lErrText(e) {
     var c = e && e.code ? String(e.code) : "";
+    if (c === "COMPRESS_ERROR") return e.message || "Foto gagal dikompres sebelum dikirim.";
     if (c === "P0001" && e.message) return e.message;
     if (c === "42P01" || c === "PGRST205") return "Fitur laporan belum diaktifkan oleh pengurus.";
     var m = e && e.message ? String(e.message).toLowerCase() : "";
@@ -3341,6 +3406,192 @@
   $("#p-save").addEventListener("click", pSave);
   $("#p-q").addEventListener("input", function () { state.pQ = $("#p-q").value; renderAtur(); });
 
+  // ---------- lapor darurat (floating button) ----------
+  var DARURAT_CATS = [
+    ["keamanan", "Keamanan", "keamanan"],
+    ["sakit", "Darurat Sakit", "lainnya"],
+    ["ambulance", "Butuh Ambulance", "lainnya"],
+    ["meninggal", "Orang Meninggal", "lainnya"],
+    ["lainnya", "Darurat Lainnya", "lainnya"]
+  ];
+  var dCat = "keamanan", dSending = false;
+  function renderDaruratCats() {
+    var box = $("#d-cats");
+    box.textContent = "";
+    DARURAT_CATS.forEach(function (c) {
+      box.append(h("button", {
+        type: "button", class: "chipbtn", "aria-pressed": String(dCat === c[0]),
+        onclick: function () { dCat = c[0]; renderDaruratCats(); }
+      }, c[1]));
+    });
+  }
+  function resetDaruratForm() {
+    dCat = "keamanan";
+    $("#dform").reset();
+    $("#dform").hidden = false;
+    $("#d-result").hidden = true;
+    $("#d-msg").textContent = "";
+    renderDaruratCats();
+  }
+  function openDarurat() {
+    resetDaruratForm();
+    $("#darurat-modal").hidden = false;
+    $("#d-isi").focus();
+  }
+  function closeDarurat() {
+    $("#darurat-modal").hidden = true;
+    $("#fab-darurat").focus();
+  }
+  function buildDaruratWaButtons(text) {
+    var box = $("#d-wa-list");
+    box.textContent = "";
+    var enc = encodeURIComponent(text);
+    box.append(h("a", {
+      class: "darurat-wa-btn", href: "https://wa.me/?text=" + enc,
+      target: "_blank", rel: "noopener"
+    }, "Kirim ke Grup / WhatsApp"));
+    var priority = { darurat: 0, keamanan: 1, pengurus: 2 };
+    var targets = (state.kontak || []).filter(function (k) {
+      return k.kategori in priority && waLink(k.telepon);
+    }).sort(function (a, b) {
+      return priority[a.kategori] - priority[b.kategori];
+    }).slice(0, 4);
+    targets.forEach(function (k) {
+      var base = waLink(k.telepon);
+      box.append(h("a", {
+        class: "darurat-wa-btn", href: base + "?text=" + enc,
+        target: "_blank", rel: "noopener"
+      }, "WA " + k.nama));
+    });
+  }
+  async function onDaruratSubmit(ev) {
+    ev.preventDefault();
+    if (dSending) return;
+    var isi = $("#d-isi").value.replace(/\r\n/g, "\n").trim();
+    var msg = $("#d-msg");
+    if (!isi) { msg.textContent = "Tuliskan kondisi darurat atau bantuan yang dibutuhkan."; $("#d-isi").focus(); return; }
+    var lokasi = $("#d-lokasi").value.trim();
+    var kontak = $("#d-kontak").value.trim();
+    var catObj = DARURAT_CATS.filter(function (c) { return c[0] === dCat; })[0] || DARURAT_CATS[4];
+    var notifText = "[DARURAT - " + catObj[1].toUpperCase() + "]\n" + isi
+      + (lokasi ? "\nLokasi: " + lokasi : "")
+      + (kontak ? "\nPelapor: " + kontak : "");
+    var firstLine = isi.split("\n")[0].trim();
+    var judul = "[DARURAT - " + catObj[1] + "] " + firstLine;
+    if (judul.length > 120) judul = judul.slice(0, 117) + "...";
+
+    dSending = true;
+    var btn = $("#d-submit");
+    btn.disabled = true; btn.textContent = "Mengirim..."; msg.textContent = "";
+    var saved = false;
+    try {
+      if (sb) {
+        var row = {
+          kategori: catObj[2],
+          judul: judul,
+          isi: isi,
+          lokasi: lokasi || "Lihat keterangan",
+          tanggal_kejadian: todayISO(),
+          nama_pelapor: kontak && !validPhone(kontak) ? kontak.slice(0, 80) : null,
+          kontak_pelapor: kontak && validPhone(kontak) ? kontak.slice(0, 30) : null,
+          foto_path: null,
+          foto_tipe: null
+        };
+        var r = await sb.from("laporan").insert(row);
+        if (!r.error) {
+          saved = true;
+          loadLaporan();
+        }
+      }
+    } catch (e) { /* tetap tampilkan opsi WhatsApp darurat */ }
+    finally {
+      dSending = false;
+      btn.disabled = false;
+      btn.textContent = "Kirim Notifikasi Darurat";
+    }
+    $("#dform").hidden = true;
+    $("#d-result-text").textContent = saved
+      ? "Notifikasi darurat berhasil dicatat di portal. Segera teruskan juga melalui WhatsApp di bawah agar warga dan pengurus langsung menerima:"
+      : "Notifikasi siap dikirim. Klik tombol WhatsApp di bawah untuk langsung menghubungi pengurus atau grup warga:";
+    buildDaruratWaButtons(notifText);
+    $("#d-result").hidden = false;
+  }
+
+  $("#fab-darurat").addEventListener("click", openDarurat);
+  $("#darurat-close").addEventListener("click", closeDarurat);
+  $("#darurat-modal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeDarurat(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#darurat-modal").hidden) closeDarurat(); });
+  $("#dform").addEventListener("submit", onDaruratSubmit);
+  $("#d-again").addEventListener("click", function () { resetDaruratForm(); $("#d-isi").focus(); });
+
+  // ---------- push notification (Capacitor Android) ----------
+  var pushToken = null;
+  async function syncPushToken() {
+    if (!sb || !pushToken) return;
+    try {
+      var userId = null;
+      if (state.signedIn) {
+        var s = await sb.auth.getSession();
+        userId = s && s.data && s.data.session && s.data.session.user ? s.data.session.user.id : null;
+      }
+      await sb.from("device_tokens").upsert({
+        token: pushToken,
+        platform: "android",
+        user_id: userId,
+        is_admin: !!state.admin,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "token" });
+    } catch (e) { /* tabel device_tokens belum dibuat */ }
+  }
+  async function initPushNotifications() {
+    var cap = window.Capacitor;
+    var Push = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.PushNotifications;
+    if (!Push) return;
+    try {
+      if (Push.createChannel) {
+        await Push.createChannel({
+          id: "darurat",
+          name: "Lapor Darurat RT 007",
+          description: "Notifikasi keadaan darurat warga",
+          importance: 5,
+          visibility: 1,
+          vibration: true
+        });
+        await Push.createChannel({
+          id: "umum",
+          name: "Info & Laporan RT 007",
+          description: "Pengumuman, berita, dan laporan warga",
+          importance: 4,
+          visibility: 1,
+          vibration: true
+        });
+      }
+      Push.addListener("registration", function (t) {
+        if (t && t.value) { pushToken = t.value; syncPushToken(); }
+      });
+      Push.addListener("pushNotificationReceived", function (notif) {
+        var d = (notif && notif.data) || {};
+        var txt = (notif && notif.title ? notif.title + ": " : "") + (notif && notif.body ? notif.body : "Notifikasi baru.");
+        flash(txt, d.type === "darurat" ? "err" : "ok");
+        if (d.type === "darurat" || d.type === "laporan") loadLaporan();
+        else if (d.type === "berita") loadBerita();
+        else if (d.type === "pengumuman") loadPengumuman();
+      });
+      Push.addListener("pushNotificationActionPerformed", function (action) {
+        var d = (action && action.notification && action.notification.data) || {};
+        if (d.tab) location.hash = d.tab;
+        if (d.type === "darurat" || d.type === "laporan") loadLaporan();
+        else if (d.type === "berita") loadBerita();
+        else if (d.type === "pengumuman") loadPengumuman();
+      });
+      var perm = await Push.checkPermissions();
+      if (perm.receive === "prompt") perm = await Push.requestPermissions();
+      if (perm.receive === "granted") await Push.register();
+    } catch (e) {
+      console.error("Gagal mengaktifkan push notification:", e);
+    }
+  }
+
   // ---------- mulai ----------
   resetForm(false);
   resetGForm();
@@ -3368,6 +3619,7 @@
   loadAll();
   loadBerita();
   loadTahap3();
+  initPushNotifications();
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && !state.saving && !state.editing && !state.bSaving && !state.bEdit) { loadAll(); loadBerita(); }
     if (document.visibilityState === "visible" && tahap3Idle()) loadTahap3();

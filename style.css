@@ -66,7 +66,7 @@ body {
 }
 .stripe { height: 10px; background: linear-gradient(var(--y) 0 5px, var(--o) 5px 10px); }
 .page {
-  padding-block: 24px 64px;
+  padding-block: 24px 84px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
@@ -894,4 +894,82 @@ a.btn.adwa { color: #fff; }
   .ivrow .ivloc::before, .ivrow .ivwhen::before { content: attr(data-l) ": "; color: #5b6e8c; font-weight: 600; font-size: .82rem; }
   .ivrow .ivactc { grid-column: 1 / -1; }
   .ivact { justify-content: flex-start; }
+}
+
+/* ===== Floating Button & Modal: Lapor Darurat ===== */
+.fab-darurat {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #c62828;
+  color: #ffffff;
+  font-family: var(--font-head);
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(198, 40, 40, 0.38), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.fab-darurat:hover { background: #b71c1c; }
+.fab-darurat:focus-visible { outline: 3px solid var(--y); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fab-darurat { transition: transform 0.15s, background 0.15s, box-shadow 0.15s; }
+  .fab-darurat:hover { transform: translateY(-2px); }
+}
+.darurat-modal { z-index: 25; }
+.darurat-card { max-width: 540px; padding: 18px; gap: 12px; border: 1px solid var(--line); }
+.darurat-head-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.darurat-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--out-bg);
+  color: var(--out);
+  font-family: var(--font-head);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.darurat-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.darurat-cats .chipbtn[aria-pressed="true"] {
+  background: #c62828;
+  border-color: #c62828;
+  color: #ffffff;
+}
+.darurat-card textarea { min-height: 110px; }
+.darurat-submit { background: #c62828; color: #ffffff; border-color: #c62828; }
+.darurat-submit:hover { background: #b71c1c; border-color: #b71c1c; }
+.darurat-result {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.darurat-wa-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.darurat-wa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #1b8a44;
+  color: #ffffff;
+  text-decoration: none;
+  font-family: var(--font-head);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.darurat-wa-btn:hover { background: #157237; }
+@media (max-width: 480px) {
+  .fab-darurat { padding: 11px 15px; font-size: 0.88rem; }
 }

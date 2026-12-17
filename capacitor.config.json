@@ -1,0 +1,13 @@
+{
+  "appId": "id.rt007.warga",
+  "appName": "Warga RT 007",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

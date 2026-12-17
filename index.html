@@ -951,6 +951,56 @@
 </main>
 </div>
 
+<button type="button" class="fab-darurat" id="fab-darurat" aria-haspopup="dialog" aria-controls="darurat-modal">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+    <line x1="12" y1="9" x2="12" y2="13"/>
+    <line x1="12" y1="17" x2="12.01" y2="17"/>
+  </svg>
+  <span>Lapor Darurat</span>
+</button>
+
+<div class="proof darurat-modal" id="darurat-modal" role="dialog" aria-modal="true" aria-labelledby="darurat-title" hidden>
+  <div class="proof-card darurat-card">
+    <div class="proof-head">
+      <div class="darurat-head-title">
+        <span class="darurat-badge">DARURAT</span>
+        <h2 id="darurat-title">Lapor Darurat</h2>
+      </div>
+      <button type="button" class="btn ghost small" id="darurat-close">Tutup</button>
+    </div>
+    <p class="hint">Laporkan kejadian mendesak (keamanan, darurat sakit, butuh ambulance, orang meninggal, atau darurat lainnya) agar segera ditindaklanjuti.</p>
+    <form id="dform" novalidate autocomplete="off">
+      <div class="darurat-cats" id="d-cats" role="group" aria-label="Jenis keadaan darurat"></div>
+      <div class="field" style="margin-top: 10px;">
+        <label for="d-isi">Isi laporan / bantuan yang dibutuhkan</label>
+        <textarea id="d-isi" rows="4" maxlength="1000" placeholder="Contoh: Warga sakit mendadak di Gang Mawar No. 5, butuh ambulance segera."></textarea>
+      </div>
+      <div class="grid" style="margin-top: 10px;">
+        <div class="field">
+          <label for="d-lokasi">Lokasi / No. Rumah (opsional)</label>
+          <input type="text" id="d-lokasi" maxlength="120" placeholder="Contoh: Gang Mawar No. 5">
+        </div>
+        <div class="field">
+          <label for="d-kontak">Nama / No. HP (opsional)</label>
+          <input type="text" id="d-kontak" maxlength="80" placeholder="Contoh: Budi / 0812...">
+        </div>
+      </div>
+      <div class="actions" style="margin-top: 14px;">
+        <button type="submit" class="btn darurat-submit" id="d-submit">Kirim Notifikasi Darurat</button>
+        <span class="hint" id="d-msg" role="status"></span>
+      </div>
+    </form>
+    <div id="d-result" class="darurat-result" hidden>
+      <p id="d-result-text"></p>
+      <div id="d-wa-list" class="darurat-wa-list"></div>
+      <div class="actions" style="margin-top: 10px;">
+        <button type="button" class="btn ghost small" id="d-again">Buat laporan lain</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="proof" id="proof" role="dialog" aria-modal="true" aria-label="Bukti transaksi" hidden>
   <div class="proof-card">
     <div class="proof-head">
