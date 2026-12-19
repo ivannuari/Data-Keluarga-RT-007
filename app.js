@@ -374,17 +374,22 @@
     $("#btn-logout").hidden = !state.signedIn;
     var badge = $("#roleBadge");
     badge.hidden = !state.signedIn;
-    badge.textContent = state.staff ? state.label + ": " + state.email : state.email + " (bukan pengurus)";
+    var pr = state.profile || {};
+    badge.textContent = state.staff
+      ? state.label + (pr.nama ? " : " + pr.nama : "")
+      : state.email + " (bukan pengurus)";
     $("#wf-nik").closest("label").hidden = !state.admin;
     if (!state.admin) $("#wf-nik").checked = false;
     var wl = $("#welcome");
     wl.hidden = !state.staff;
     if (state.staff) {
-      var pr = state.profile || {};
-      $("#welcome-role").textContent = state.label;
-      $("#welcome-sub").textContent = (pr.nama ? pr.nama + " · " : "") + (state.admin
+      $("#welcome-role").textContent = state.label + (pr.nama ? ", " + pr.nama : "");
+      var accInfo = state.email ? "Email akun: " + state.email + " · " : "";
+      $("#welcome-sub").textContent = accInfo + (state.admin
         ? "Akses penuh: keuangan, berita, pengumuman, kontak penting, laporan, data warga, dan daftar pengurus."
-        : "Akses Anda: menulis berita dan menginput data warga.");
+        : (state.role === "pic"
+          ? "Akses Anda: menulis berita, menginput data warga, inventaris, dan mengatur jadwal ronda."
+          : "Akses Anda: menulis berita, menginput data warga, dan inventaris."));
     }
     if (state.signedIn) $("#loginPanel").hidden = true;
   }

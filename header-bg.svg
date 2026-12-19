@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 220" preserveAspectRatio="xMaxYMax slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#f5f8fd"/>
+      <stop offset="100%" stop-color="#eaf1fa"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Langit dominan putih bersih -->
+  <rect width="1000" height="220" fill="url(#sky)"/>
+
+  <!-- Awan minimalis -->
+  <g fill="#e3ecf7">
+    <path d="M410 52a16 16 0 0 1 30-6 12 12 0 0 1 18 10H410z"/>
+    <path d="M620 40a13 13 0 0 1 24-5 10 10 0 0 1 15 8H620z"/>
+    <path d="M840 50a18 18 0 0 1 34-6 13 13 0 0 1 20 11H840z"/>
+  </g>
+
+  <!-- Siluet deretan atap jauh (kedalaman kompleks perumahan) -->
+  <g fill="#e4edf8">
+    <path d="M380 170V136l28-18 28 18v34z"/>
+    <path d="M442 170V136l28-18 28 18v34z"/>
+    <path d="M504 170V136l28-18 28 18v34z"/>
+    <path d="M700 170V138l26-17 26 17v32z"/>
+    <path d="M758 170V138l26-17 26 17v32z"/>
+  </g>
+
+  <!-- Pohon-pohon komplek -->
+  <g fill="#cad9ec">
+    <rect x="364" y="148" width="4" height="36" fill="#b7cae3"/>
+    <circle cx="366" cy="138" r="16"/>
+    <circle cx="355" cy="146" r="11"/>
+    <circle cx="377" cy="147" r="11"/>
+
+    <rect x="676" y="152" width="4" height="32" fill="#b7cae3"/>
+    <circle cx="678" cy="144" r="14"/>
+
+    <rect x="962" y="146" width="4" height="38" fill="#b7cae3"/>
+    <circle cx="964" cy="136" r="17"/>
+    <circle cx="952" cy="145" r="11"/>
+  </g>
+
+  <!-- Deretan Rumah Subsidi Tipe 30/36 (seragam, rapi, ada kanopi & jendela) -->
+  <!-- Unit 1 -->
+  <g transform="translate(405,124)">
+    <polygon points="-4,24 34,0 72,24" fill="#b6cae4"/>
+    <rect x="2" y="24" width="64" height="38" fill="#dbe6f5"/>
+    <!-- Kanopi teras -->
+    <polygon points="0,38 36,38 40,42 -4,42" fill="#9fb9db"/>
+    <!-- Pintu & jendela -->
+    <rect x="10" y="38" width="12" height="24" fill="#9fb9db"/>
+    <rect x="30" y="34" width="12" height="14" fill="#ffffff"/>
+    <rect x="46" y="34" width="12" height="14" fill="#ffffff"/>
+    <!-- Pagar rendah -->
+    <rect x="2" y="56" width="64" height="6" fill="#c6d7ec"/>
+  </g>
+
+  <!-- Unit 2 -->
+  <g transform="translate(477,124)">
+    <polygon points="-4,24 34,0 72,24" fill="#aec4e1"/>
+    <rect x="2" y="24" width="64" height="38" fill="#d4e1f2"/>
+    <polygon points="0,38 36,38 40,42 -4,42" fill="#95b1d7"/>
+    <rect x="10" y="38" width="12" height="24" fill="#95b1d7"/>
+    <rect x="30" y="34" width="12" height="14" fill="#ffffff"/>
+    <rect x="46" y="34" width="12" height="14" fill="#ffffff"/>
+    <rect x="2" y="56" width="64" height="6" fill="#bfd2ea"/>
+  </g>
+
+  <!-- Unit 3 -->
+  <g transform="translate(549,124)">
+    <polygon points="-4,24 34,0 72,24" fill="#b6cae4"/>
+    <rect x="2" y="24" width="64" height="38" fill="#dbe6f5"/>
+    <polygon points="0,38 36,38 40,42 -4,42" fill="#9fb9db"/>
+    <rect x="10" y="38" width="12" height="24" fill="#9fb9db"/>
+    <rect x="30" y="34" width="12" height="14" fill="#ffffff"/>
+    <rect x="46" y="34" width="12" height="14" fill="#ffffff"/>
+    <rect x="2" y="56" width="64" height="6" fill="#c6d7ec"/>
+  </g>
+
+  <!-- Lampu Jalan Perumahan -->
+  <g fill="#9fb9db">
+    <rect x="640" y="118" width="3" height="68"/>
+    <path d="M640 118h12l-2 4h-10z"/>
+    <circle cx="650" cy="123" r="3" fill="#ffffff"/>
+  </g>
+
+  <!-- Pos Ronda / Balai RT + Tiang Bendera di kanan -->
+  <g transform="translate(765,114)">
+    <!-- Tiang bendera -->
+    <rect x="-24" y="-12" width="3" height="84" fill="#9ab3d6"/>
+    <circle cx="-22.5" cy="-14" r="3" fill="#9ab3d6"/>
+    <path d="M-21 -10h26v9h-26z" fill="#9ab3d6"/>
+    <path d="M-21 -1h26v9h-26z" fill="#ffffff"/>
+
+    <!-- Atap Balai RT -->
+    <polygon points="-6,28 56,0 118,28" fill="#9ab3d6"/>
+    <rect x="4" y="28" width="104" height="44" fill="#d0dff2"/>
+    <!-- Pilar teras -->
+    <rect x="10" y="28" width="6" height="44" fill="#adc3e0"/>
+    <rect x="96" y="28" width="6" height="44" fill="#adc3e0"/>
+    <!-- Pintu & jendela balai -->
+    <rect x="44" y="40" width="24" height="32" fill="#9ab3d6"/>
+    <rect x="22" y="38" width="14" height="14" fill="#ffffff"/>
+    <rect x="76" y="38" width="14" height="14" fill="#ffffff"/>
+  </g>
+
+  <!-- Jalan & trotoar komplek yang bersih -->
+  <rect x="0" y="186" width="1000" height="34" fill="#d8e4f4"/>
+  <rect x="0" y="184" width="1000" height="3" fill="#c3d5ec"/>
+  <g fill="#ffffff" opacity="0.7">
+    <rect x="420" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="500" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="580" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="660" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="740" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="820" y="200" width="36" height="3" rx="1.5"/>
+    <rect x="900" y="200" width="36" height="3" rx="1.5"/>
+  </g>
+</svg>

@@ -750,8 +750,8 @@ a.btn.adwa { color: #fff; }
    ========================================================== */
 .top {
   background:
-    linear-gradient(90deg, rgba(255,255,255,.97) 0%, rgba(255,255,255,.9) 38%, rgba(255,255,255,.35) 72%, rgba(255,255,255,.12) 100%),
-    url("header-bg.svg") right bottom / cover no-repeat,
+    linear-gradient(90deg, rgba(255,255,255,.94) 0%, rgba(255,255,255,.82) 34%, rgba(255,255,255,.15) 62%, rgba(255,255,255,0) 100%),
+    url("header-bg.png") right bottom / cover no-repeat,
     #ffffff;
   overflow: hidden;
   min-height: 132px;
@@ -761,8 +761,8 @@ a.btn.adwa { color: #fff; }
 @media (max-width: 760px) {
   .top {
     background:
-      linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(255,255,255,.88) 55%, rgba(255,255,255,.55) 100%),
-      url("header-bg.svg") right bottom / cover no-repeat,
+      linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.86) 55%, rgba(255,255,255,.45) 100%),
+      url("header-bg.png") right bottom / cover no-repeat,
       #ffffff;
   }
 }

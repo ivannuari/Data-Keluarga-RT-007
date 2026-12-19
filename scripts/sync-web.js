@@ -9,6 +9,7 @@ var files = [
   "style.css",
   "config.js",
   "logo.png",
+  "header-bg.svg",
   "header-bg.jpg",
   "header-bg.png"
 ];
