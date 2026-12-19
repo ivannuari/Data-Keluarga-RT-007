@@ -41,26 +41,29 @@
   <!-- ===== PENGUMUMAN PENTING: tampil di atas semua halaman ===== -->
   <section class="pinned" id="pinned" aria-label="Pengumuman penting" hidden></section>
 
-  <section class="panel" id="loginPanel" hidden aria-labelledby="login-title">
-    <h2 id="login-title">Masuk sebagai pengurus</h2>
-    <form id="loginForm" class="login-form" novalidate>
-      <div class="field">
-        <label for="l-email">Email</label>
-        <input type="email" id="l-email" autocomplete="username" inputmode="email">
-      </div>
-      <div class="field">
-        <label for="l-pass">Kata sandi</label>
-        <input type="password" id="l-pass" autocomplete="current-password">
-      </div>
-      <div class="actions">
-        <button type="submit" class="btn" id="l-submit">Masuk</button>
-        <button type="button" class="btn ghost" id="l-cancel">Batal</button>
-        <span class="hint" id="l-msg" role="status"></span>
-      </div>
-    </form>
-  </section>
+  <div class="mob-bar" id="mob-bar">
+    <button type="button" class="mob-menu-btn" id="btn-menu" aria-expanded="false" aria-controls="nav-drawer">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+      <span>Menu</span>
+    </button>
+    <span class="mob-cur" id="mob-cur">Beranda</span>
+  </div>
 
-  <nav class="tabs" id="tabs" role="tablist" aria-label="Menu portal"></nav>
+  <div class="nav-backdrop" id="nav-backdrop" hidden></div>
+  <aside class="nav-drawer" id="nav-drawer" aria-label="Navigasi menu portal">
+    <div class="nav-drawer-head">
+      <div class="nav-drawer-brand">
+        <img src="logo.png" width="32" height="32" alt="">
+        <strong>Menu Portal RT 007</strong>
+      </div>
+      <button type="button" class="btn ghost small" id="btn-menu-close" aria-label="Tutup menu">Tutup</button>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Menu portal"></nav>
+  </aside>
 
   <!-- ===== BERANDA: timeline berita ===== -->
   <section class="tabpanel" id="tab-beranda" role="tabpanel" hidden>
@@ -177,15 +180,15 @@
     </div>
   </section>
 
-  <!-- ===== LAPORAN WARGA ===== -->
+  <!-- ===== LAPORAN & PENGAJUAN WARGA ===== -->
   <section class="tabpanel" id="tab-laporan" role="tabpanel" hidden>
     <div class="toolbar">
       <div>
-        <h2>Laporan warga</h2>
-        <p class="hint">Lampu jalan mati, selokan tersumbat, sampah menumpuk, dan hal lain yang perlu ditangani. Siapa pun boleh melapor, tanpa login.</p>
+        <h2>Laporan &amp; pengajuan warga</h2>
+        <p class="hint">Laporkan masalah lingkungan atau ajukan kebutuhan alat &amp; rencana gang Anda untuk dikumpulkan dan dirumuskan pada rapat RT. Tanpa login.</p>
       </div>
       <div class="group">
-        <button type="button" class="btn" id="btn-ladd">Buat laporan</button>
+        <button type="button" class="btn" id="btn-ladd">Buat laporan / pengajuan</button>
       </div>
     </div>
 
@@ -193,38 +196,47 @@
 
     <section class="panel" id="lPanel" hidden aria-labelledby="lform-title">
       <header>
-        <h2 id="lform-title">Buat laporan</h2>
+        <h2 id="lform-title">Buat laporan atau pengajuan</h2>
         <span class="hint">Nama dan nomor telepon hanya terlihat oleh pengurus.</span>
       </header>
       <form id="lform" novalidate autocomplete="off">
         <div class="grid">
+          <fieldset class="field wide">
+            <legend>Jenis kiriman</legend>
+            <div class="seg">
+              <input type="radio" name="l-jenis" id="l-jenis-laporan" value="laporan" checked>
+              <label for="l-jenis-laporan" class="k">Laporan masalah</label>
+              <input type="radio" name="l-jenis" id="l-jenis-pengajuan" value="pengajuan">
+              <label for="l-jenis-pengajuan" class="m">Pengajuan alat / rencana gang</label>
+            </div>
+          </fieldset>
           <div class="field wide">
-            <label for="l-judul">Apa yang dilaporkan?</label>
-            <input type="text" id="l-judul" maxlength="120" placeholder="Contoh: Lampu jalan mati di depan pos ronda">
+            <label for="l-judul" id="l-judul-lbl">Apa yang dilaporkan?</label>
+            <input type="text" id="l-judul" maxlength="110" placeholder="Contoh: Lampu jalan mati di depan pos ronda">
           </div>
           <div class="field">
-            <label for="l-kategori">Jenis laporan</label>
+            <label for="l-kategori" id="l-kat-lbl">Kategori</label>
             <select id="l-kategori"></select>
           </div>
           <div class="field">
-            <label for="l-tanggal">Tanggal kejadian</label>
+            <label for="l-tanggal" id="l-tgl-lbl">Tanggal kejadian</label>
             <input type="date" id="l-tanggal">
           </div>
           <div class="field wide">
-            <label for="l-lokasi">Lokasi (gang dan nomor rumah terdekat)</label>
+            <label for="l-lokasi" id="l-lok-lbl">Lokasi (gang dan nomor rumah terdekat)</label>
             <input type="text" id="l-lokasi" maxlength="150" placeholder="Contoh: Gang Mawar, depan rumah nomor 7">
           </div>
           <div class="field wide">
-            <label for="l-isi">Keterangan</label>
+            <label for="l-isi" id="l-isi-lbl">Keterangan</label>
             <textarea id="l-isi" maxlength="2000" rows="4" placeholder="Ceritakan singkat apa yang terjadi."></textarea>
             <span class="hint" id="l-count" aria-live="off">0 / 2000</span>
           </div>
           <div class="field wide">
-            <label for="l-foto">Foto (JPG, PNG, atau WebP, boleh dikosongkan)</label>
+            <label for="l-foto">Foto / gambar pendukung (JPG, PNG, atau WebP, boleh dikosongkan)</label>
             <input type="file" id="l-foto" accept="image/jpeg,image/png,image/webp">
           </div>
           <div class="field wide" id="l-preview-wrap" hidden>
-            <img id="l-preview" class="preview" alt="Pratinjau foto laporan">
+            <img id="l-preview" class="preview" alt="Pratinjau foto">
           </div>
           <div class="field">
             <label for="l-nama">Nama Anda (boleh dikosongkan)</label>
@@ -240,25 +252,27 @@
           </div>
         </div>
         <div class="actions" style="margin-top: 16px;">
-          <button type="submit" class="btn" id="l-submit">Kirim laporan</button>
+          <button type="submit" class="btn" id="l-submit">Kirim</button>
           <button type="button" class="btn ghost" id="l-cancel">Batal</button>
           <span class="hint" id="l-msg" role="status"></span>
         </div>
       </form>
     </section>
 
-    <div class="agechips" id="l-chips" role="group" aria-label="Filter status laporan"></div>
+    <div class="agechips" id="l-chips" role="group" aria-label="Filter status laporan dan pengajuan"></div>
     <div id="l-list"></div>
     <div class="actions" id="l-more-wrap" hidden>
-      <button type="button" class="btn ghost" id="l-more">Tampilkan laporan yang lebih lama</button>
+      <button type="button" class="btn ghost" id="l-more">Tampilkan yang lebih lama</button>
     </div>
+  </section>
 
-    <!-- Program kerja RT -->
-    <section class="progsec" id="prog" aria-labelledby="prog-title">
+  <!-- ===== PROGRAM KERJA & RENCANA RT ===== -->
+  <section class="tabpanel" id="tab-program" role="tabpanel" hidden>
+    <section id="prog" aria-labelledby="prog-title">
       <div class="toolbar">
         <div>
-          <h2 id="prog-title">Program kerja RT</h2>
-          <p class="hint">Program yang sedang dikerjakan pengurus: sudah sampai mana, dan apa kendalanya.</p>
+          <h2 id="prog-title">Program kerja &amp; rencana RT</h2>
+          <p class="hint">Diagram perencanaan serta perkembangan program yang sedang dikerjakan pengurus beserta kendalanya.</p>
         </div>
         <div class="group">
           <button type="button" class="btn" id="btn-padd" hidden>Tambah program</button>
@@ -309,16 +323,47 @@
         </form>
       </section>
 
+      <section class="pr-charts" id="pr-chart" aria-label="Diagram perencanaan program RT" hidden></section>
+
+      <section class="panel kal-sec" id="kal-sec" aria-labelledby="kal-title">
+        <header class="kal-head">
+          <div>
+            <h3 id="kal-title">Kalender kegiatan RT</h3>
+            <span class="hint">Jadwal acara pengumuman, target program kerja, dan ronda warga.</span>
+          </div>
+          <div class="kal-nav">
+            <button type="button" class="btn ghost small" id="kal-prev" aria-label="Bulan sebelumnya">&lsaquo;</button>
+            <strong class="kal-month" id="kal-month"></strong>
+            <button type="button" class="btn ghost small" id="kal-next" aria-label="Bulan berikutnya">&rsaquo;</button>
+            <button type="button" class="btn ghost small" id="kal-today">Bulan ini</button>
+          </div>
+        </header>
+        <div class="kal-body">
+          <div class="kal-grid-wrap">
+            <div class="kal-weekdays" aria-hidden="true">
+              <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+            </div>
+            <div class="kal-grid" id="kal-grid" role="grid" aria-label="Kalender bulanan kegiatan RT"></div>
+            <div class="kal-legend" aria-hidden="true">
+              <span class="kal-leg acara">Acara / Pengumuman</span>
+              <span class="kal-leg prog">Target Program RT</span>
+              <span class="kal-leg ronda">Jadwal Ronda</span>
+            </div>
+          </div>
+          <div class="kal-agenda" id="kal-agenda"></div>
+        </div>
+      </section>
+
       <p class="hint" id="pr-summary"></p>
       <div id="pr-list"></div>
     </section>
   </section>
 
-  <!-- ===== INFO PENTING ===== -->
+  <!-- ===== KONTAK PENTING ===== -->
   <section class="tabpanel" id="tab-info" role="tabpanel" hidden>
     <div class="toolbar">
       <div>
-        <h2>Info penting</h2>
+        <h2>Kontak Penting</h2>
         <p class="hint">Nomor telepon pengurus, layanan darurat, dan petugas keamanan.</p>
       </div>
       <div class="group">
@@ -723,6 +768,7 @@
         <p class="hint">Daftar barang milik RT, jumlahnya, dan di mana barang itu disimpan.</p>
       </div>
       <div class="group">
+        <button type="button" class="btn ghost" id="btn-pjadd">Pinjam barang</button>
         <button type="button" class="btn" id="btn-ivadd" hidden>Tambah barang</button>
       </div>
     </div>
@@ -763,6 +809,67 @@
     </div>
     <p class="hint" id="iv-summary"></p>
     <div id="iv-list" class="ivlist"></div>
+
+    <section class="panel" id="pjPanel" hidden aria-labelledby="pjform-title" style="margin-top: 20px;">
+      <header>
+        <h2 id="pjform-title">Form peminjaman inventaris</h2>
+        <span class="hint">Data peminjam wajib diisi lengkap dan jelas (tidak boleh kosong atau anonim).</span>
+      </header>
+      <form id="pjform" novalidate autocomplete="off">
+        <div class="grid">
+          <div class="field wide">
+            <label for="pj-item">Barang yang dipinjam</label>
+            <select id="pj-item"></select>
+          </div>
+          <div class="field">
+            <label for="pj-jumlah">Jumlah pinjam</label>
+            <input type="number" id="pj-jumlah" min="1" max="100000" step="1" inputmode="numeric" value="1">
+          </div>
+          <div class="field">
+            <label for="pj-tgl">Tanggal pinjam</label>
+            <input type="date" id="pj-tgl">
+          </div>
+          <div class="field">
+            <label for="pj-kembali">Rencana kembali (opsional)</label>
+            <input type="date" id="pj-kembali">
+          </div>
+          <div class="field">
+            <label for="pj-nama">Nama lengkap peminjam (wajib)</label>
+            <input type="text" id="pj-nama" maxlength="80" placeholder="Contoh: Budi Santoso">
+          </div>
+          <div class="field">
+            <label for="pj-alamat">Alamat / Gang &amp; No. Rumah (wajib)</label>
+            <input type="text" id="pj-alamat" maxlength="120" placeholder="Contoh: Gang Mawar No. 7">
+          </div>
+          <div class="field">
+            <label for="pj-telp">Nomor HP / WhatsApp aktif (wajib)</label>
+            <input type="text" id="pj-telp" maxlength="30" inputmode="tel" placeholder="Contoh: 081234567890">
+          </div>
+          <div class="field wide">
+            <label for="pj-keperluan">Keperluan peminjaman (wajib)</label>
+            <input type="text" id="pj-keperluan" maxlength="180" placeholder="Contoh: Acara tasyakuran keluarga / kerja bakti">
+          </div>
+        </div>
+        <div class="actions" style="margin-top: 16px;">
+          <button type="submit" class="btn" id="pj-submit">Catat peminjaman</button>
+          <button type="button" class="btn ghost" id="pj-cancel">Batal</button>
+          <span class="hint" id="pj-msg" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="pj-sec" id="pj-sec" aria-labelledby="pj-sec-title">
+      <div class="toolbar">
+        <div>
+          <h3 id="pj-sec-title">Daftar peminjaman barang</h3>
+          <p class="hint">Transparansi barang RT yang sedang dipinjam dan riwayat pengembaliannya.</p>
+        </div>
+      </div>
+      <div id="pj-error" class="notice err" hidden></div>
+      <div class="agechips" id="pj-chips" role="group" aria-label="Filter status peminjaman"></div>
+      <p class="hint" id="pj-summary"></p>
+      <div id="pj-list" class="pjlist"></div>
+    </section>
   </section>
 
   <!-- ===== ATUR RONDA (Ketua dan Wakil) ===== -->
@@ -806,7 +913,7 @@
     <div class="toolbar">
       <div>
         <h2>Iklan warga</h2>
-        <p class="hint">Iklan usaha warga RT. Tayang acak di antara berita dan di Info Penting hanya bila aktif, sudah dibayar, dan dalam masa tayang.</p>
+        <p class="hint">Iklan usaha warga RT. Tayang acak di antara berita dan di Kontak Penting hanya bila aktif, sudah dibayar, dan dalam masa tayang.</p>
       </div>
       <div class="group">
         <button type="button" class="btn" id="btn-iadd">Tambah iklan</button>
@@ -966,7 +1073,7 @@
             <tr><th scope="row">Atur jadwal &amp; absensi ronda</th><td>Ya</td><td>PIC boleh; Ibu RT tidak</td></tr>
             <tr><th scope="row">Hapus data warga</th><td>Ya</td><td>Tidak</td></tr>
             <tr><th scope="row">Unduhan dengan nomor KK dan KTP</th><td>Ya</td><td>Tidak</td></tr>
-            <tr><th scope="row">Keuangan, pengumuman, info penting, kelola laporan</th><td>Ya</td><td>Tidak</td></tr>
+            <tr><th scope="row">Keuangan, pengumuman, kontak penting, kelola laporan</th><td>Ya</td><td>Tidak</td></tr>
             <tr><th scope="row">Daftar pengurus</th><td>Ya</td><td>Tidak</td></tr>
           </tbody>
         </table>
@@ -1023,6 +1130,40 @@
       <div class="actions" style="margin-top: 10px;">
         <button type="button" class="btn ghost small" id="d-again">Buat laporan lain</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="proof login-modal" id="loginPanel" role="dialog" aria-modal="true" aria-labelledby="login-title" hidden>
+  <div class="proof-card login-card">
+    <div class="proof-head">
+      <div>
+        <h2 id="login-title">Masuk sebagai pengurus</h2>
+        <p class="hint">Masuk dengan email dan kata sandi (password) yang sudah diberikan oleh pengurus RT.</p>
+      </div>
+      <button type="button" class="btn ghost small" id="login-cancel">Tutup</button>
+    </div>
+    <form id="loginForm" class="login-form-modal" novalidate>
+      <div class="field">
+        <label for="l-email">Email</label>
+        <input type="email" id="l-email" autocomplete="username" inputmode="email" placeholder="contoh@rt007.id">
+      </div>
+      <div class="field">
+        <label for="l-pass">Kata sandi (Password)</label>
+        <input type="password" id="l-pass" autocomplete="current-password" placeholder="Masukkan kata sandi">
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn" id="login-submit">Masuk</button>
+        <span class="hint" id="login-msg" role="status"></span>
+      </div>
+    </form>
+    <div class="login-roles">
+      <p class="login-roles-title">Keterangan Role, Tugas &amp; Fungsi</p>
+      <ul>
+        <li><strong>Ketua &amp; Wakil RT:</strong> Akses penuh mengelola keuangan, berita, pengumuman, kontak penting, laporan &amp; pengajuan, program RT, data warga, jadwal ronda, inventaris, iklan, dan daftar pengurus.</li>
+        <li><strong>PIC (Penanggung Jawab Gang):</strong> Mengelola data warga (lihat, tambah, ubah), menulis &amp; mengelola berita sendiri, mengelola inventaris, serta mengatur jadwal &amp; absensi ronda.</li>
+        <li><strong>Ibu RT:</strong> Mengelola data warga (lihat, tambah, ubah), mengelola inventaris, serta menulis &amp; mengelola berita sendiri.</li>
+      </ul>
     </div>
   </div>
 </div>

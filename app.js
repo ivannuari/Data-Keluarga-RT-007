@@ -383,7 +383,7 @@
       var pr = state.profile || {};
       $("#welcome-role").textContent = state.label;
       $("#welcome-sub").textContent = (pr.nama ? pr.nama + " · " : "") + (state.admin
-        ? "Akses penuh: keuangan, berita, pengumuman, info penting, laporan, data warga, dan daftar pengurus."
+        ? "Akses penuh: keuangan, berita, pengumuman, kontak penting, laporan, data warga, dan daftar pengurus."
         : "Akses Anda: menulis berita dan menginput data warga.");
     }
     if (state.signedIn) $("#loginPanel").hidden = true;
@@ -488,11 +488,11 @@
   }
   async function onLogin(ev) {
     ev.preventDefault();
-    var msg = $("#l-msg");
+    var msg = $("#login-msg");
     var email = $("#l-email").value.trim();
     var pass = $("#l-pass").value;
     if (!email || !pass) { msg.textContent = "Isi email dan kata sandi."; return; }
-    var btn = $("#l-submit");
+    var btn = $("#login-submit");
     btn.disabled = true; msg.textContent = "Memeriksa...";
     var r = await sb.auth.signInWithPassword({ email: email, password: pass });
     btn.disabled = false;
@@ -787,9 +787,10 @@
   // ---------- tab ----------
   var TABS = [
     { id: "beranda", label: "Beranda" },
-    { id: "laporan", label: "Laporan" },
+    { id: "laporan", label: "Laporan & Pengajuan" },
+    { id: "program", label: "Program RT" },
     { id: "ronda", label: "Ronda" },
-    { id: "info", label: "Info Penting" },
+    { id: "info", label: "Kontak Penting" },
     { id: "keuangan", label: "Keuangan" },
     { id: "inventaris", label: "Inventaris" },
     { id: "warga", label: "Data Warga", staff: true },
@@ -807,6 +808,7 @@
   var TAB_ICONS = {
     beranda: TICO('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/>'),
     laporan: TICO('<path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>'),
+    program: TICO('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>'),
     ronda: TICO('<path d="M12 3 5 6v5.5c0 4.2 2.8 7.6 7 9 4.2-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/>'),
     info: TICO('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.8a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
     keuangan: TICO('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><path d="M16 13.5h.01"/>'),
@@ -816,10 +818,22 @@
     iklan: TICO('<path d="M3 11v2a1 1 0 0 0 1 1h3l8 4.5V5.5L7 10H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/>'),
     pengurus: TICO('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/><path d="m16.5 3.5.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2z" fill="currentColor" stroke="none"/>')
   };
+  function openMobNav() {
+    $("#nav-drawer").classList.add("open");
+    $("#nav-backdrop").hidden = false;
+    $("#btn-menu").setAttribute("aria-expanded", "true");
+  }
+  function closeMobNav() {
+    $("#nav-drawer").classList.remove("open");
+    $("#nav-backdrop").hidden = true;
+    $("#btn-menu").setAttribute("aria-expanded", "false");
+  }
   function renderTabs(cur) {
     var nav = $("#tabs");
     nav.textContent = "";
     var list = tabsFor();
+    var curObj = list.filter(function (x) { return x.id === cur; })[0] || list[0];
+    if ($("#mob-cur") && curObj) $("#mob-cur").textContent = curObj.label;
     nav.style.setProperty("--cols", String(list.length <= 5 ? list.length : Math.ceil(list.length / 2)));
     list.forEach(function (t) {
       var ico = h("span", { class: "tico", "aria-hidden": "true" });
@@ -827,6 +841,7 @@
       nav.append(h("button", {
         type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === cur),
         onclick: function () {
+          closeMobNav();
           if (t.id === "atur" && !pDirty() && !state.pLoading) state.pLoadedKey = null;
           if (location.hash === "#" + t.id) renderAll(); else location.hash = t.id;
         }
@@ -842,7 +857,8 @@
     if (cur === "keuangan") renderFinance();
     else if (cur === "warga") renderWarga();
     else if (cur === "pengurus") renderPengurus();
-    else if (cur === "laporan") { renderLaporan(); renderProgram(); }
+    else if (cur === "laporan") renderLaporan();
+    else if (cur === "program") renderProgram();
     else if (cur === "ronda") renderRonda();
     else if (cur === "inventaris") renderInventaris();
     else if (cur === "atur") renderAtur();
@@ -1891,9 +1907,9 @@
     var wrap = $("#k-list"), err = $("#k-error");
     wrap.textContent = "";
     if (!sb) { err.hidden = true; wrap.append(h("p", { class: "empty card" }, "Portal belum terhubung ke Supabase. Isi file config.js sesuai panduan di README.")); return; }
-    if (state.kError) { err.textContent = secErr(state.kError, "kontak", "Info penting"); err.hidden = false; return; }
+    if (state.kError) { err.textContent = secErr(state.kError, "kontak", "Kontak penting"); err.hidden = false; return; }
     err.hidden = true;
-    if (!state.kLoaded) { wrap.append(h("p", { class: "empty card" }, "Memuat info penting...")); return; }
+    if (!state.kLoaded) { wrap.append(h("p", { class: "empty card" }, "Memuat kontak penting...")); return; }
     if (!state.kontak.length) {
       wrap.append(h("p", { class: "empty card" }, state.admin ? "Belum ada kontak. Klik Tambah kontak untuk mengisi nomor ketua RT, ambulans, dan lainnya." : "Belum ada info yang dipublikasikan."));
       return;
@@ -2042,12 +2058,16 @@
     if (m.indexOf("exceeded") >= 0 || String(c) === "413") return "Foto terlalu besar. Pilih foto yang lebih kecil.";
     return "Gagal mengirim laporan. Periksa koneksi internet lalu coba lagi.";
   }
+  function isPengajuan(r) { return !!(r && typeof r.judul === "string" && /^\[PENGAJUAN\]/i.test(r.judul)); }
   function renderLapChips() {
     var box = $("#l-chips");
     box.textContent = "";
-    var counts = { all: state.lap.length };
+    var counts = {
+      all: state.lap.length,
+      pengajuan: state.lap.filter(isPengajuan).length
+    };
     LSTAT.forEach(function (s) { counts[s[0]] = state.lap.filter(function (r) { return r.status === s[0]; }).length; });
-    [["all", "Semua"]].concat(LSTAT).forEach(function (s) {
+    [["all", "Semua"], ["pengajuan", "Pengajuan Rapat"]].concat(LSTAT).forEach(function (s) {
       box.append(h("button", {
         type: "button", class: "chipbtn", "aria-pressed": String(state.lFilter === s[0]),
         onclick: function () { state.lFilter = s[0]; state.lLimit = 15; renderLaporan(); }
@@ -2093,6 +2113,7 @@
     var body = h("div", { class: "postbody" },
       h("div", { class: "lhead" },
         h("span", { class: "status st-" + r.status }, labelOf(LSTAT, r.status)),
+        isPengajuan(r) ? h("span", { class: "chip pengajuan" }, "Pengajuan Rapat") : null,
         h("span", { class: "chip" }, labelOf(LKAT, r.kategori)),
         state.admin && r.tampil === false ? h("span", { class: "chip alt" }, "Disembunyikan") : null),
       h("h3", {}, r.judul),
@@ -2133,8 +2154,12 @@
     if (!state.lap.length) { wrap.append(h("p", { class: "empty card" }, "Belum ada laporan. Klik Buat laporan bila ada yang perlu ditangani.")); return; }
     $("#l-chips").hidden = false;
     renderLapChips();
-    var rows = state.lap.filter(function (r) { return state.lFilter === "all" || r.status === state.lFilter; });
-    if (!rows.length) { wrap.append(h("p", { class: "empty card" }, "Tidak ada laporan dengan status ini.")); return; }
+    var rows = state.lap.filter(function (r) {
+      if (state.lFilter === "all") return true;
+      if (state.lFilter === "pengajuan") return isPengajuan(r);
+      return r.status === state.lFilter;
+    });
+    if (!rows.length) { wrap.append(h("p", { class: "empty card" }, "Tidak ada laporan atau pengajuan dengan filter ini.")); return; }
     var ol = h("ol", { class: "timeline" });
     rows.slice(0, state.lLimit).forEach(function (r) { ol.append(laporEl(r)); });
     wrap.append(ol);
@@ -2183,13 +2208,26 @@
     if (!src) { img.removeAttribute("src"); w.hidden = true; return; }
     img.src = src; w.hidden = false;
   }
+  function syncLFormMode() {
+    var isPg = pick("l-jenis") === "pengajuan";
+    $("#l-judul-lbl").textContent = isPg ? "Alat atau rencana gang yang diajukan" : "Apa yang dilaporkan?";
+    $("#l-judul").placeholder = isPg ? "Contoh: Pengajuan 2 lampu sorot & gerobak sampah Gang Mawar" : "Contoh: Lampu jalan mati di depan pos ronda";
+    $("#l-tgl-lbl").textContent = isPg ? "Tanggal pengajuan" : "Tanggal kejadian";
+    $("#l-lok-lbl").textContent = isPg ? "Gang / lokasi rencana" : "Lokasi (gang dan nomor rumah terdekat)";
+    $("#l-lokasi").placeholder = isPg ? "Contoh: Gang Mawar RT 007" : "Contoh: Gang Mawar, depan rumah nomor 7";
+    $("#l-isi-lbl").textContent = isPg ? "Rincian kebutuhan & alasan (untuk dibahas di rapat RT)" : "Keterangan";
+    $("#l-isi").placeholder = isPg ? "Jelaskan alat yang dibutuhkan atau rencana kegiatan/perbaikan gang." : "Ceritakan singkat apa yang terjadi.";
+    $("#l-submit").textContent = isPg ? "Kirim pengajuan" : "Kirim laporan";
+  }
   function resetLForm() {
     $("#lform").reset();
+    setPick("l-jenis", "laporan");
     setOptions($("#l-kategori"), LKAT);
     $("#l-tanggal").value = todayISO();
     $("#l-tanggal").max = todayISO();
     $("#l-count").textContent = "0 / 2000";
     setLPreview(null);
+    syncLFormMode();
   }
   function openLForm() {
     resetLForm();
@@ -2206,16 +2244,17 @@
     if (state.lSending || !sb) return;
     var msg = $("#l-msg");
     if ($("#l-website").value) { closeLForm(); flashTemp("Laporan terkirim. Terima kasih.", "ok"); return; } // jebakan untuk robot
+    var isPg = pick("l-jenis") === "pengajuan";
     var judul = $("#l-judul").value.trim().replace(/\s+/g, " ");
     var lokasi = $("#l-lokasi").value.trim().replace(/\s+/g, " ");
     var tanggal = $("#l-tanggal").value;
     var kontak = $("#l-kontak").value.trim();
-    if (!judul) { msg.textContent = "Isi apa yang dilaporkan."; return; }
-    if (!lokasi) { msg.textContent = "Isi lokasi kejadian supaya pengurus mudah menemukannya."; return; }
-    if (!tanggal) { msg.textContent = "Isi tanggal kejadian."; return; }
-    if (tanggal > todayISO()) { msg.textContent = "Tanggal kejadian tidak boleh di masa depan."; return; }
+    if (!judul) { msg.textContent = isPg ? "Isi alat atau rencana gang yang diajukan." : "Isi apa yang dilaporkan."; return; }
+    if (!lokasi) { msg.textContent = isPg ? "Isi gang atau lokasi rencana." : "Isi lokasi kejadian supaya pengurus mudah menemukannya."; return; }
+    if (!tanggal) { msg.textContent = isPg ? "Isi tanggal pengajuan." : "Isi tanggal kejadian."; return; }
+    if (tanggal > todayISO()) { msg.textContent = "Tanggal tidak boleh di masa depan."; return; }
     if (kontak && !validPhone(kontak)) { msg.textContent = "Nomor telepon tidak valid. Kosongkan jika tidak ingin dihubungi."; return; }
-    if (Date.now() - lastSent() < 60000) { msg.textContent = "Mohon tunggu satu menit sebelum mengirim laporan berikutnya."; return; }
+    if (Date.now() - lastSent() < 60000) { msg.textContent = "Mohon tunggu satu menit sebelum mengirim berikutnya."; return; }
     var file = $("#l-foto").files[0], type = null;
     if (file) {
       type = fileType(file);
@@ -2235,8 +2274,10 @@
         if (up.error) throw up.error;
         foto = { foto_path: uploadedPath, foto_tipe: prep.type };
       }
+      var finalJudul = isPg && !/^\[PENGAJUAN\]/i.test(judul) ? "[PENGAJUAN] " + judul : judul;
+      if (finalJudul.length > 120) finalJudul = finalJudul.slice(0, 120);
       var row = Object.assign({
-        kategori: $("#l-kategori").value, judul: judul, isi: $("#l-isi").value.replace(/\r\n/g, "\n").trim(),
+        kategori: $("#l-kategori").value, judul: finalJudul, isi: $("#l-isi").value.replace(/\r\n/g, "\n").trim(),
         lokasi: lokasi, tanggal_kejadian: tanggal,
         nama_pelapor: $("#l-nama").value.trim() || null, kontak_pelapor: kontak || null
       }, foto);
@@ -2245,8 +2286,10 @@
       uploadedPath = null;
       markSent();
       closeLForm();
-      state.lFilter = "all";
-      flashTemp("Laporan terkirim. Terima kasih, pengurus akan menindaklanjuti.", "ok");
+      state.lFilter = isPg ? "pengajuan" : "all";
+      flashTemp(isPg
+        ? "Pengajuan terkirim. Akan dikumpulkan dan dibahas pada rapat RT."
+        : "Laporan terkirim. Terima kasih, pengurus akan menindaklanjuti.", "ok");
       await loadLaporan();
     } catch (e) {
       if (uploadedPath) sb.storage.from(BUCKET).remove([uploadedPath]);
@@ -2254,7 +2297,7 @@
     } finally {
       state.lSending = false;
       btn.disabled = false;
-      btn.textContent = "Kirim laporan";
+      syncLFormMode();
     }
   }
 
@@ -2321,18 +2364,200 @@
       meta.length ? h("p", { class: "prmeta hint" }, meta.join(" · ")) : null,
       act);
   }
+  var PR_COLORS = {
+    berjalan: "var(--o)",
+    rencana: "var(--y)",
+    hold: "#8b8579",
+    selesai: "var(--in)",
+    batal: "var(--out)"
+  };
+  function renderProgramChart(all) {
+    var box = $("#pr-chart");
+    box.textContent = "";
+    if (!all.length) { box.hidden = true; return; }
+    box.hidden = false;
+
+    var cnt = { berjalan: 0, rencana: 0, hold: 0, selesai: 0, batal: 0 };
+    var sumPct = 0;
+    all.forEach(function (p) {
+      var st = PR_STATUS[p.status] ? p.status : "berjalan";
+      cnt[st]++;
+      sumPct += Math.max(0, Math.min(100, Number(p.progress) || 0));
+    });
+    var avgPct = Math.round(sumPct / all.length);
+
+    var r = 46, circ = 2 * Math.PI * r, offset = 0;
+    var svg = svgEl("svg", { viewBox: "0 0 124 124", width: 124, height: 124, role: "img", "aria-label": "Diagram status perencanaan program RT" });
+    svg.appendChild(svgEl("circle", { cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--track)", "stroke-width": 16 }));
+    ["berjalan", "rencana", "hold", "selesai", "batal"].forEach(function (st) {
+      if (!cnt[st]) return;
+      var len = (cnt[st] / all.length) * circ;
+      svg.appendChild(svgEl("circle", {
+        cx: 62, cy: 62, r: r, fill: "none", stroke: PR_COLORS[st], "stroke-width": 16,
+        "stroke-dasharray": len.toFixed(2) + " " + circ.toFixed(2),
+        "stroke-dashoffset": (-offset).toFixed(2),
+        transform: "rotate(-90 62 62)"
+      }));
+      offset += len;
+    });
+
+    var ringBox = h("div", { class: "fc-ring-box" },
+      svg,
+      h("div", { class: "fc-ring-center" },
+        h("strong", {}, avgPct + "%"),
+        h("span", {}, "Rata-rata")));
+    var leg = h("div", { class: "pr-legend" });
+    ["berjalan", "rencana", "hold", "selesai", "batal"].forEach(function (st) {
+      leg.append(h("div", { class: "pr-leg-row" },
+        h("span", { class: "pr-leg-lbl" }, h("span", { class: "pr-leg-dot", style: "background:" + PR_COLORS[st] }), PR_STATUS[st]),
+        h("strong", { class: "num" }, String(cnt[st]))));
+    });
+
+    var card1 = h("article", { class: "panel fchart-card" },
+      h("header", {}, h("div", {}, h("h3", {}, "Diagram status perencanaan"), h("span", { class: "hint" }, all.length + " program tercatat"))),
+      h("div", { class: "fc-donut-top" }, ringBox, leg));
+
+    var road = h("div", { class: "pr-road-list" });
+    all.slice(0, 6).forEach(function (p) {
+      var st = PR_STATUS[p.status] ? p.status : "berjalan";
+      var pct = Math.max(0, Math.min(100, Number(p.progress) || 0));
+      var meta = pct + "%" + (p.target ? " · " + dateLabel(p.target) : "");
+      road.append(h("div", { class: "pr-road-item" },
+        h("div", { class: "pr-road-head" },
+          h("span", { class: "pr-road-name" }, p.judul),
+          h("span", { class: "pr-road-meta" }, meta)),
+        h("div", { class: "pr-road-track" },
+          h("div", { class: "pr-road-fill", style: "width:" + Math.max(3, pct) + "%;background:" + PR_COLORS[st] }))));
+    });
+
+    var card2 = h("article", { class: "panel fchart-card" },
+      h("header", {}, h("div", {}, h("h3", {}, "Peta progress rencana RT"), h("span", { class: "hint" }, "Capaian tiap program & target selesai"))),
+      road);
+
+    box.append(card1, card2);
+  }
+  // ---------- kalender kegiatan RT ----------
+  var calState = { month: null, sel: null };
+  function calEventsForMonth(monthKey) {
+    var ym = monthKey.slice(0, 7);
+    var evs = [];
+    (state.peng || []).forEach(function (p) {
+      if (p.acara_tanggal && p.acara_tanggal.slice(0, 7) === ym) {
+        var meta = [p.acara_jam, p.tempat].filter(Boolean).join(" · ");
+        evs.push({ date: p.acara_tanggal, type: "acara", title: p.judul, meta: meta || "Acara / Pengumuman RT" });
+      }
+    });
+    (state.prog || []).forEach(function (p) {
+      if (p.target && p.target.slice(0, 7) === ym) {
+        var st = PR_STATUS[p.status] || "Sedang berjalan";
+        evs.push({ date: p.target, type: "prog", title: p.judul, meta: "Target Program · " + st + " (" + (p.progress || 0) + "%)" });
+      }
+    });
+    [1, 2, 3, 4].forEach(function (k) {
+      var d = sabtuKe(monthKey, k);
+      if (d.slice(0, 7) === ym) {
+        evs.push({ date: d, type: "ronda", title: "Ronda Malam Minggu (Kelompok " + k + ")", meta: "Jadwal Ronda · Sabtu ke-" + k });
+      }
+    });
+    return evs.sort(function (a, b) { return a.date.localeCompare(b.date) || a.type.localeCompare(b.type); });
+  }
+  function renderKalender() {
+    var grid = $("#kal-grid"), ag = $("#kal-agenda");
+    if (!grid || !ag) return;
+    var today = jakartaToday();
+    if (!calState.month) calState.month = monthStart(today);
+    if (!calState.sel) calState.sel = today;
+    $("#kal-month").textContent = monthLabel(calState.month);
+
+    var evs = calEventsForMonth(calState.month);
+    var byDate = {};
+    evs.forEach(function (ev) {
+      if (!byDate[ev.date]) byDate[ev.date] = [];
+      byDate[ev.date].push(ev);
+    });
+
+    var p = calState.month.split("-").map(Number);
+    var first = new Date(p[0], p[1] - 1, 1);
+    var startOffset = (first.getDay() + 6) % 7; // Senin = 0
+    var gridStart = new Date(p[0], p[1] - 1, 1 - startOffset);
+
+    grid.textContent = "";
+    var curYm = calState.month.slice(0, 7);
+    for (var i = 0; i < 42; i++) {
+      var d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      var iso = isoDate(d);
+      var inMonth = iso.slice(0, 7) === curYm;
+      var list = byDate[iso] || [];
+      var dots = h("div", { class: "kal-dots" });
+      var seenType = {};
+      list.forEach(function (ev) {
+        if (!seenType[ev.type]) {
+          seenType[ev.type] = true;
+          dots.append(h("span", { class: "kal-dot " + ev.type }));
+        }
+      });
+      var btn = h("button", {
+        type: "button",
+        class: "kal-day" + (inMonth ? "" : " out") + (iso === today ? " today" : "") + (iso === calState.sel ? " selected" : ""),
+        "aria-label": longDate(iso) + (list.length ? ", " + list.length + " kegiatan" : ""),
+        onclick: (function (targetIso, targetMonth) {
+          return function () {
+            calState.sel = targetIso;
+            if (targetIso.slice(0, 7) !== curYm) calState.month = monthStart(targetIso);
+            renderKalender();
+          };
+        })(iso, curYm)
+      }, h("span", { class: "kal-num" }, String(d.getDate())), dots);
+      grid.append(btn);
+    }
+
+    ag.textContent = "";
+    var selEvs = byDate[calState.sel] || [];
+    ag.append(h("div", { class: "kal-ag-title" }, "Agenda " + longDate(calState.sel)));
+    if (!selEvs.length) {
+      ag.append(h("p", { class: "hint" }, "Tidak ada kegiatan terjadwal pada tanggal ini."));
+    } else {
+      var selBox = h("div", { class: "kal-ev-list" });
+      selEvs.forEach(function (ev) {
+        selBox.append(h("div", { class: "kal-ev " + ev.type },
+          h("strong", {}, ev.title),
+          h("span", { class: "kal-ev-sub" }, ev.meta)));
+      });
+      ag.append(selBox);
+    }
+
+    ag.append(h("div", { class: "kal-ag-title", style: "margin-top: 6px;" }, "Semua kegiatan " + monthLabel(calState.month).toLowerCase()));
+    if (!evs.length) {
+      ag.append(h("p", { class: "hint" }, "Belum ada kegiatan pada bulan ini."));
+    } else {
+      var allBox = h("div", { class: "kal-ev-list" });
+      evs.forEach(function (ev) {
+        allBox.append(h("button", {
+          type: "button",
+          class: "kal-ev kal-ev-btn " + ev.type,
+          onclick: function () { calState.sel = ev.date; renderKalender(); }
+        },
+          h("strong", {}, dateLabel(ev.date) + " — " + ev.title),
+          h("span", { class: "kal-ev-sub" }, ev.meta)));
+      });
+      ag.append(allBox);
+    }
+  }
   function renderProgram() {
     $("#btn-padd").hidden = !state.admin;
     var err = $("#pr-error"), list = $("#pr-list"), sum = $("#pr-summary");
     if (!state.admin && !$("#prPanel").hidden) { resetPrForm(); $("#prPanel").hidden = true; }
     list.textContent = "";
+    renderKalender();
     if (state.prError) {
+      $("#pr-chart").hidden = true;
       err.textContent = prErrText(state.prError) || ("Program kerja belum bisa dimuat. " + (state.prError.message ? "[" + state.prError.message + "]" : "Periksa koneksi internet."));
       err.hidden = false; sum.textContent = ""; return;
     }
     err.hidden = true;
-    if (!state.prLoaded) { sum.textContent = "Memuat program kerja..."; return; }
+    if (!state.prLoaded) { $("#pr-chart").hidden = true; sum.textContent = "Memuat program kerja..."; return; }
     var all = prSorted(state.prog);
+    renderProgramChart(all);
     if (!all.length) {
       sum.textContent = "";
       list.append(h("p", { class: "hint" }, state.admin ? "Belum ada program kerja. Klik Tambah program untuk menambahkan yang pertama." : "Belum ada program kerja yang dipublikasikan."));
@@ -2428,7 +2653,10 @@
   // ======================================================================
   // TAHAP 10: INVENTARIS RT (semua melihat; pengurus + PIC mengubah)
   // ======================================================================
-  Object.assign(state, { inv: [], invLoaded: false, invError: null, invEdit: null, invConfirmDel: null, invSaving: false, invQ: "" });
+  Object.assign(state, {
+    inv: [], invLoaded: false, invError: null, invEdit: null, invConfirmDel: null, invSaving: false, invQ: "",
+    pinjam: [], pjLoaded: false, pjError: null, pjSaving: false, pjFilter: "dipinjam", pjConfirmDel: null
+  });
   async function loadInventaris() {
     if (!sb) return;
     try {
@@ -2441,16 +2669,49 @@
     state.invLoaded = true;
     renderAll();
   }
+  async function loadPinjam() {
+    if (!sb) return;
+    try {
+      state.pinjam = await fetchRows("inventaris_pinjam", function (q) { return q.order("created_at", { ascending: false }); });
+      state.pjError = null;
+    } catch (e) {
+      console.error("Gagal memuat peminjaman inventaris:", e);
+      state.pjError = e || {};
+    }
+    state.pjLoaded = true;
+    renderAll();
+  }
+  function borrowedQty(itemId) {
+    var sum = 0;
+    (state.pinjam || []).forEach(function (p) {
+      if (p.inventaris_id === itemId && p.status === "dipinjam") sum += Number(p.jumlah) || 0;
+    });
+    return sum;
+  }
+  function availableQty(it) {
+    return Math.max(0, (Number(it.jumlah) || 0) - borrowedQty(it.id));
+  }
   function ivErrText(e) {
     var c = e && e.code ? String(e.code) : "";
     if (c === "42P01" || c === "PGRST205") return "Tabel inventaris belum dibuat. Jalankan supabase-tahap10.sql di SQL Editor Supabase.";
     return "";
   }
+  function pjErrText(e, isLoad) {
+    var c = e && e.code ? String(e.code) : "";
+    if (c === "42P01" || c === "PGRST205" || (isLoad && c === "42501")) return "Fitur peminjaman belum siap. Jalankan supabase-inventaris-pinjam.sql di SQL Editor Supabase.";
+    if (c === "23514" || c === "42501") return "Data peminjam tidak lengkap atau tidak valid. Pastikan nama, alamat, nomor HP, dan keperluan diisi jelas.";
+    return "";
+  }
   function ivRow(it) {
-    var qty = String(it.jumlah) + (it.satuan ? " " + it.satuan : "");
-    var act = null;
+    var bor = borrowedQty(it.id);
+    var avail = availableQty(it);
+    var sat = it.satuan ? " " + it.satuan : "";
+    var qty = bor > 0 ? (avail + " / " + it.jumlah + sat) : (String(it.jumlah) + sat);
+    var act = h("div", { class: "rowact ivact" });
+    if (avail > 0 && sb) {
+      act.append(h("button", { type: "button", class: "btn small", onclick: function () { openPjForm(it.id); } }, "Pinjam"));
+    }
     if (state.staff) {
-      act = h("div", { class: "rowact ivact" });
       if (state.invConfirmDel === it.id) {
         act.append(
           h("button", { type: "button", class: "btn danger small", onclick: function () { deleteInventaris(it); } }, "Ya, hapus"),
@@ -2461,37 +2722,43 @@
           h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.invConfirmDel = it.id; renderInventaris(); } }, "Hapus"));
       }
     }
-    return h("article", { class: "ivrow" + (Number(it.jumlah) === 0 ? " zero" : "") },
+    return h("article", { class: "ivrow" + (avail === 0 ? " zero" : "") },
       h("div", { class: "ivc ivname", "data-l": "Barang" }, it.nama),
-      h("div", { class: "ivc ivqty", "data-l": "Jumlah" }, h("span", { class: "chip" }, qty)),
+      h("div", { class: "ivc ivqty", "data-l": "Tersedia" },
+        h("span", { class: "chip" }, qty),
+        bor > 0 ? h("span", { class: "iv-borrowed" }, bor + " dipinjam") : null),
       h("div", { class: "ivc ivloc", "data-l": "Disimpan di" }, it.lokasi || "-"),
       h("div", { class: "ivc ivwhen", "data-l": "Diperbarui" }, it.updated_at ? dateLabel(isoDate(new Date(it.updated_at))) : "-"),
-      act ? h("div", { class: "ivc ivactc" }, act) : null);
+      act.childNodes.length ? h("div", { class: "ivc ivactc" }, act) : null);
   }
   function renderInventaris() {
     $("#btn-ivadd").hidden = !state.staff;
+    var hasAvail = state.inv.some(function (it) { return availableQty(it) > 0; });
+    $("#btn-pjadd").hidden = !sb || !hasAvail;
     var err = $("#iv-error"), list = $("#iv-list"), sum = $("#iv-summary");
     if (!state.staff && !$("#ivPanel").hidden) { resetIvForm(); $("#ivPanel").hidden = true; }
     list.textContent = "";
     if (state.invError) {
       err.textContent = ivErrText(state.invError) || ("Inventaris belum bisa dimuat. " + (state.invError.message ? "[" + state.invError.message + "]" : "Periksa koneksi internet."));
-      err.hidden = false; sum.textContent = ""; return;
+      err.hidden = false; sum.textContent = ""; renderPinjam(); return;
     }
     err.hidden = true;
-    if (!state.invLoaded) { sum.textContent = "Memuat inventaris..."; return; }
+    if (!state.invLoaded) { sum.textContent = "Memuat inventaris..."; renderPinjam(); return; }
     var q = state.invQ.trim().toLowerCase();
     var all = state.inv.slice().sort(function (a, b) { return ncmp(a.nama, b.nama); });
     var shown = q ? all.filter(function (it) { return (it.nama + " " + (it.lokasi || "")).toLowerCase().indexOf(q) >= 0; }) : all;
     if (!all.length) {
       sum.textContent = "";
       list.append(h("p", { class: "hint" }, state.staff ? "Belum ada barang. Klik Tambah barang untuk menambahkan yang pertama." : "Belum ada data inventaris."));
+      renderPinjam();
       return;
     }
     sum.textContent = q ? shown.length + " dari " + all.length + " jenis barang cocok" : all.length + " jenis barang";
-    if (!shown.length) { list.append(h("p", { class: "hint" }, "Tidak ada barang yang cocok dengan pencarian.")); return; }
+    if (!shown.length) { list.append(h("p", { class: "hint" }, "Tidak ada barang yang cocok dengan pencarian.")); renderPinjam(); return; }
     list.append(h("div", { class: "ivhead", "aria-hidden": "true" },
-      h("span", {}, "Barang"), h("span", {}, "Jumlah"), h("span", {}, "Disimpan di"), h("span", {}, "Diperbarui"), h("span", {}, "")));
+      h("span", {}, "Barang"), h("span", {}, "Tersedia"), h("span", {}, "Disimpan di"), h("span", {}, "Diperbarui"), h("span", {}, "")));
     shown.forEach(function (it) { list.append(ivRow(it)); });
+    renderPinjam();
   }
   function resetIvForm() {
     $("#ivform").reset();
@@ -2562,9 +2829,187 @@
     } catch (e) { flash(errText(e, "Gagal menghapus. Coba lagi."), "err"); }
   }
 
-  function loadTahap3() { loadPengumuman(); loadKontak(); loadLaporan(); loadRonda(); loadIklan(); loadProgram(); loadInventaris(); }
+  // ---------- peminjaman inventaris ----------
+  function resetPjForm() {
+    $("#pjform").reset();
+    $("#pj-tgl").value = todayISO();
+    $("#pj-jumlah").value = "1";
+    $("#pj-msg").textContent = "";
+  }
+  function populatePjItems(preselectId) {
+    var sel = $("#pj-item");
+    sel.textContent = "";
+    var availItems = state.inv.slice().sort(function (a, b) { return ncmp(a.nama, b.nama); })
+      .filter(function (it) { return availableQty(it) > 0; });
+    availItems.forEach(function (it) {
+      var av = availableQty(it);
+      var lbl = it.nama + " (tersedia " + av + (it.satuan ? " " + it.satuan : "") + ")";
+      sel.append(h("option", { value: it.id }, lbl));
+    });
+    if (preselectId && availItems.some(function (it) { return it.id === preselectId; })) {
+      sel.value = preselectId;
+    }
+    return availItems.length > 0;
+  }
+  function openPjForm(preselectId) {
+    resetPjForm();
+    if (!populatePjItems(preselectId)) {
+      flash("Semua barang inventaris sedang kosong atau dipinjam.", "err");
+      return;
+    }
+    $("#pjPanel").hidden = false;
+    $("#pjPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#pj-nama").focus();
+  }
+  function closePjForm() { resetPjForm(); $("#pjPanel").hidden = true; }
+  function isAnonText(s) {
+    return /^(anonim|anonymous|tanpa\s*nama|tidak\s*ada|warga|user|test|[-_.x]+)$/i.test(String(s || "").trim());
+  }
+  async function onPinjamSubmit(ev) {
+    ev.preventDefault();
+    if (state.pjSaving || !sb) return;
+    var msg = $("#pj-msg");
+    var itemId = $("#pj-item").value;
+    var item = state.inv.filter(function (x) { return x.id === itemId; })[0];
+    if (!item) { msg.textContent = "Pilih barang yang akan dipinjam."; return; }
+    var avail = availableQty(item);
+    var jml = Number($("#pj-jumlah").value.trim());
+    if (!isFinite(jml) || jml < 1 || Math.floor(jml) !== jml) { msg.textContent = "Jumlah pinjam minimal 1."; return; }
+    if (jml > avail) { msg.textContent = "Jumlah melebihi stok tersedia (" + avail + ")."; return; }
+
+    var nama = $("#pj-nama").value.trim().replace(/\s+/g, " ");
+    var alamat = $("#pj-alamat").value.trim().replace(/\s+/g, " ");
+    var telp = $("#pj-telp").value.trim();
+    var keperluan = $("#pj-keperluan").value.trim().replace(/\s+/g, " ");
+    var tgl = $("#pj-tgl").value;
+    var kembali = $("#pj-kembali").value;
+
+    if (nama.length < 3 || isAnonText(nama)) { msg.textContent = "Nama lengkap peminjam wajib diisi dengan jelas (minimal 3 huruf, tidak boleh anonim)."; $("#pj-nama").focus(); return; }
+    if (alamat.length < 3 || isAnonText(alamat)) { msg.textContent = "Alamat / gang & nomor rumah peminjam wajib diisi jelas."; $("#pj-alamat").focus(); return; }
+    if (!validPhone(telp) || digits(telp).length < 8) { msg.textContent = "Nomor HP / WhatsApp aktif wajib diisi (minimal 8 digit)."; $("#pj-telp").focus(); return; }
+    if (keperluan.length < 3 || isAnonText(keperluan)) { msg.textContent = "Keperluan peminjaman wajib diisi jelas."; $("#pj-keperluan").focus(); return; }
+    if (!tgl) { msg.textContent = "Isi tanggal pinjam."; return; }
+    if (kembali && kembali < tgl) { msg.textContent = "Rencana tanggal kembali tidak boleh sebelum tanggal pinjam."; return; }
+
+    state.pjSaving = true;
+    var btn = $("#pj-submit");
+    btn.disabled = true; btn.textContent = "Menyimpan..."; msg.textContent = "";
+    try {
+      var row = {
+        inventaris_id: item.id,
+        barang_nama: item.nama + (item.satuan ? " (" + item.satuan + ")" : ""),
+        jumlah: jml,
+        peminjam_nama: nama,
+        peminjam_alamat: alamat,
+        peminjam_telepon: telp,
+        keperluan: keperluan,
+        tanggal_pinjam: tgl,
+        tanggal_kembali: kembali || null,
+        status: "dipinjam"
+      };
+      var r = await sb.from("inventaris_pinjam").insert(row);
+      if (r.error) throw r.error;
+      closePjForm();
+      state.pjFilter = "dipinjam";
+      flashTemp("Peminjaman inventaris tercatat.", "ok");
+      await loadPinjam();
+    } catch (e) {
+      msg.textContent = pjErrText(e) || errText(e, "Gagal mencatat peminjaman. Periksa koneksi lalu coba lagi.");
+    } finally {
+      state.pjSaving = false;
+      btn.disabled = false;
+      btn.textContent = "Catat peminjaman";
+    }
+  }
+  async function markKembali(p) {
+    if (!state.staff || !sb) return;
+    try {
+      var r = await sb.from("inventaris_pinjam")
+        .update({ status: "kembali", dikembalikan_pada: new Date().toISOString() })
+        .eq("id", p.id).select();
+      if (r.error) throw r.error;
+      if (!r.data || !r.data.length) throw { code: "42501" };
+      flashTemp("Barang ditandai sudah dikembalikan.", "ok");
+      await loadPinjam();
+    } catch (e) { flash(pjErrText(e) || errText(e, "Gagal memperbarui status."), "err"); }
+  }
+  async function deletePinjam(p) {
+    if (!state.staff || !sb) return;
+    try {
+      var r = await sb.from("inventaris_pinjam").delete().eq("id", p.id).select("id");
+      if (r.error) throw r.error;
+      if (!r.data || !r.data.length) throw { code: "42501" };
+      state.pjConfirmDel = null;
+      flashTemp("Catatan peminjaman dihapus.", "ok");
+      await loadPinjam();
+    } catch (e) { flash(pjErrText(e) || errText(e, "Gagal menghapus catatan."), "err"); }
+  }
+  function renderPinjam() {
+    var err = $("#pj-error"), chips = $("#pj-chips"), sum = $("#pj-summary"), list = $("#pj-list");
+    chips.textContent = ""; list.textContent = "";
+    if (state.pjError) {
+      err.textContent = pjErrText(state.pjError, true) || ("Data peminjaman belum bisa dimuat. " + (state.pjError.message || ""));
+      err.hidden = false; sum.textContent = ""; return;
+    }
+    err.hidden = true;
+    if (!state.pjLoaded) { sum.textContent = "Memuat data peminjaman..."; return; }
+    var counts = {
+      dipinjam: state.pinjam.filter(function (p) { return p.status === "dipinjam"; }).length,
+      kembali: state.pinjam.filter(function (p) { return p.status === "kembali"; }).length,
+      all: state.pinjam.length
+    };
+    [["dipinjam", "Sedang dipinjam"], ["kembali", "Sudah dikembalikan"], ["all", "Semua"]].forEach(function (f) {
+      chips.append(h("button", {
+        type: "button", class: "chipbtn", "aria-pressed": String(state.pjFilter === f[0]),
+        onclick: function () { state.pjFilter = f[0]; renderPinjam(); }
+      }, f[1], h("span", { class: "n" }, String(counts[f[0]]))));
+    });
+    var rows = state.pinjam.filter(function (p) { return state.pjFilter === "all" || p.status === state.pjFilter; });
+    sum.textContent = rows.length ? rows.length + " catatan peminjaman" : "";
+    if (!rows.length) {
+      list.append(h("p", { class: "hint" }, "Belum ada permintaan peminjaman"));
+      return;
+    }
+    rows.forEach(function (p) {
+      var st = p.status === "kembali" ? "kembali" : "dipinjam";
+      var wa = waLink(p.peminjam_telepon);
+      var act = null;
+      if (state.staff) {
+        act = h("div", { class: "rowact left" });
+        if (st === "dipinjam") {
+          act.append(h("button", { type: "button", class: "btn small", onclick: function () { markKembali(p); } }, "Tandai kembali"));
+        }
+        if (state.pjConfirmDel === p.id) {
+          act.append(
+            h("button", { type: "button", class: "btn danger small", onclick: function () { deletePinjam(p); } }, "Ya, hapus"),
+            h("button", { type: "button", class: "btn ghost small", onclick: function () { state.pjConfirmDel = null; renderPinjam(); } }, "Batal"));
+        } else {
+          act.append(h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.pjConfirmDel = p.id; renderPinjam(); } }, "Hapus"));
+        }
+      }
+      list.append(h("article", { class: "pjcard " + st },
+        h("div", { class: "pjtop" },
+          h("span", { class: "pjtitle" }, p.barang_nama + " · " + p.jumlah),
+          h("span", { class: "pjbadge " + st }, st === "dipinjam" ? "Sedang dipinjam" : "Dikembalikan")),
+        h("div", { class: "pjmeta" },
+          h("div", {}, h("span", {}, "Peminjam: "), h("strong", {}, p.peminjam_nama)),
+          h("div", {}, h("span", {}, "Alamat: "), h("strong", {}, p.peminjam_alamat)),
+          h("div", {}, h("span", {}, "HP/WA: "), wa
+            ? h("a", { class: "linkbtn", href: wa, target: "_blank", rel: "noopener" }, p.peminjam_telepon)
+            : h("strong", {}, p.peminjam_telepon))),
+        h("div", { class: "pjmeta" },
+          h("div", {}, h("span", {}, "Keperluan: "), p.keperluan)),
+        h("p", { class: "hint" },
+          "Dipinjam: " + dateLabel(p.tanggal_pinjam)
+          + (p.tanggal_kembali ? " · Rencana kembali: " + dateLabel(p.tanggal_kembali) : "")
+          + (p.dikembalikan_pada ? " · Dikembalikan: " + dateLabel(isoDate(new Date(p.dikembalikan_pada))) : "")),
+        act));
+    });
+  }
+
+  function loadTahap3() { loadPengumuman(); loadKontak(); loadLaporan(); loadRonda(); loadIklan(); loadProgram(); loadInventaris(); loadPinjam(); }
   function tahap3Idle() {
-    return $("#aPanel").hidden && $("#kPanel").hidden && $("#lPanel").hidden && $("#prPanel").hidden && $("#ivPanel").hidden && !state.invSaving && !state.lSending && !state.pSaving && !state.kSaving && !state.prSaving && !state.lManage;
+    return $("#aPanel").hidden && $("#kPanel").hidden && $("#lPanel").hidden && $("#prPanel").hidden && $("#ivPanel").hidden && $("#pjPanel").hidden && !state.invSaving && !state.pjSaving && !state.lSending && !state.pSaving && !state.kSaving && !state.prSaving && !state.lManage;
   }
 
   // ======================================================================
@@ -3098,7 +3543,7 @@
     iAdm: [], iStat: {}, iAdmLoaded: false, iAdmError: null, iEdit: null, iSaving: false, iConfirmDel: null, iEndTouched: false
   });
   var IKLAN_DIR = "iklan/";
-  var IPOSISI = [["semua", "Beranda dan Info Penting"], ["beranda", "Hanya di antara berita (Beranda)"], ["info", "Hanya di Info Penting"]];
+  var IPOSISI = [["semua", "Beranda dan Kontak Penting"], ["beranda", "Hanya di antara berita (Beranda)"], ["info", "Hanya di Kontak Penting"]];
   var adSeen = {}, adObs = null, adOrder = [], adSig = "";
 
   function iklanErr(e, what) {
@@ -3451,10 +3896,17 @@
   $("#proof-x").addEventListener("click", closeProof);
   $("#proof").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeProof(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#proof").hidden) closeProof(); });
-  $("#btn-login").addEventListener("click", function () { $("#loginPanel").hidden = false; $("#l-email").focus(); });
-  $("#l-cancel").addEventListener("click", function () { $("#loginPanel").hidden = true; });
+  function closeLogin() { $("#loginPanel").hidden = true; $("#login-msg").textContent = ""; }
+  $("#btn-login").addEventListener("click", function () { $("#login-msg").textContent = ""; $("#loginPanel").hidden = false; $("#l-email").focus(); });
+  $("#login-cancel").addEventListener("click", closeLogin);
+  $("#loginPanel").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeLogin(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#loginPanel").hidden) closeLogin(); });
   $("#loginForm").addEventListener("submit", onLogin);
   $("#btn-logout").addEventListener("click", onLogout);
+  $("#btn-menu").addEventListener("click", openMobNav);
+  $("#btn-menu-close").addEventListener("click", closeMobNav);
+  $("#nav-backdrop").addEventListener("click", closeMobNav);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("#nav-drawer").classList.contains("open")) closeMobNav(); });
   window.addEventListener("hashchange", renderAll);
 
   // berita
@@ -3508,13 +3960,32 @@
   $("#ivform").addEventListener("submit", onInventarisSubmit);
   $("#iv-cancel").addEventListener("click", closeIvForm);
   $("#iv-q").addEventListener("input", function (e) { state.invQ = e.target.value; renderInventaris(); });
+  $("#btn-pjadd").addEventListener("click", function () { openPjForm(null); });
+  $("#pjform").addEventListener("submit", onPinjamSubmit);
+  $("#pj-cancel").addEventListener("click", closePjForm);
 
-  // program kerja
+  // program kerja & kalender
   $("#btn-padd").addEventListener("click", function () { openPrForm(null); });
   $("#prform").addEventListener("submit", onProgramSubmit);
   $("#pr-cancel").addEventListener("click", closePrForm);
   $("#pr-progress").addEventListener("input", function (e) { $("#pr-pval").textContent = e.target.value + "%"; });
   $("#pr-status").addEventListener("change", function () { if ($("#pr-status").value === "selesai") { $("#pr-progress").value = "100"; $("#pr-pval").textContent = "100%"; } });
+  $("#kal-prev").addEventListener("click", function () {
+    calState.month = addMonths(calState.month || monthStart(jakartaToday()), -1);
+    calState.sel = calState.month;
+    renderKalender();
+  });
+  $("#kal-next").addEventListener("click", function () {
+    calState.month = addMonths(calState.month || monthStart(jakartaToday()), 1);
+    calState.sel = calState.month;
+    renderKalender();
+  });
+  $("#kal-today").addEventListener("click", function () {
+    var t = jakartaToday();
+    calState.month = monthStart(t);
+    calState.sel = t;
+    renderKalender();
+  });
 
   // pengumuman, info penting, laporan
   $("#btn-aadd").addEventListener("click", function () { openAForm(null); });
@@ -3527,6 +3998,7 @@
   $("#btn-ladd").addEventListener("click", openLForm);
   $("#lform").addEventListener("submit", onLaporSubmit);
   $("#l-cancel").addEventListener("click", closeLForm);
+  document.querySelectorAll('input[name="l-jenis"]').forEach(function (el) { el.addEventListener("change", syncLFormMode); });
   $("#l-more").addEventListener("click", function () { state.lLimit += 15; renderLaporan(); });
   $("#l-isi").addEventListener("input", function (e) { $("#l-count").textContent = e.target.value.length + " / 2000"; });
   $("#l-foto").addEventListener("change", function (e) {
