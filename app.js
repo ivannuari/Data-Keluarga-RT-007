@@ -2072,7 +2072,7 @@
       pengajuan: state.lap.filter(isPengajuan).length
     };
     LSTAT.forEach(function (s) { counts[s[0]] = state.lap.filter(function (r) { return r.status === s[0]; }).length; });
-    [["all", "Semua"], ["pengajuan", "Pengajuan Rapat"]].concat(LSTAT).forEach(function (s) {
+    [["all", "Semua"], ["pengajuan", "Pengajuan alat"]].concat(LSTAT).forEach(function (s) {
       box.append(h("button", {
         type: "button", class: "chipbtn", "aria-pressed": String(state.lFilter === s[0]),
         onclick: function () { state.lFilter = s[0]; state.lLimit = 15; renderLaporan(); }
@@ -2118,7 +2118,7 @@
     var body = h("div", { class: "postbody" },
       h("div", { class: "lhead" },
         h("span", { class: "status st-" + r.status }, labelOf(LSTAT, r.status)),
-        isPengajuan(r) ? h("span", { class: "chip pengajuan" }, "Pengajuan Rapat") : null,
+        isPengajuan(r) ? h("span", { class: "chip pengajuan" }, "Pengajuan alat") : null,
         h("span", { class: "chip" }, labelOf(LKAT, r.kategori)),
         state.admin && r.tampil === false ? h("span", { class: "chip alt" }, "Disembunyikan") : null),
       h("h3", {}, r.judul),
