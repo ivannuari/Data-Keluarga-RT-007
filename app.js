@@ -792,7 +792,7 @@
   // ---------- tab ----------
   var TABS = [
     { id: "beranda", label: "Beranda" },
-    { id: "laporan", label: "Laporan & Pengajuan" },
+    { id: "laporan", label: "Pelaporan & Pengajuan" },
     { id: "program", label: "Program RT" },
     { id: "ronda", label: "Ronda" },
     { id: "info", label: "Kontak Penting" },
@@ -2034,6 +2034,7 @@
   var LKAT = [["jalan", "Jalan rusak"], ["lampu", "Lampu jalan"], ["sampah", "Sampah"], ["saluran", "Saluran air atau selokan"],
               ["keamanan", "Keamanan"], ["fasilitas", "Fasilitas umum"], ["lainnya", "Lainnya"]];
   var LSTAT = [["dilaporkan", "Dilaporkan"], ["dikerjakan", "Dikerjakan"], ["selesai", "Selesai"]];
+  var PSTAT = [["dilaporkan", "Diajukan"], ["dikerjakan", "Dirumuskan"], ["selesai", "Disetujui"]];
   var LFOTO_DIR = "laporan/";
   function labelOf(list, id) { var f = list.filter(function (x) { return x[0] === id; })[0]; return f ? f[1] : id; }
 
@@ -2067,12 +2068,14 @@
   function renderLapChips() {
     var box = $("#l-chips");
     box.textContent = "";
+    var pgCount = state.lap.filter(isPengajuan).length;
     var counts = {
       all: state.lap.length,
-      pengajuan: state.lap.filter(isPengajuan).length
+      pelaporan: state.lap.length - pgCount,
+      pengajuan: pgCount
     };
     LSTAT.forEach(function (s) { counts[s[0]] = state.lap.filter(function (r) { return r.status === s[0]; }).length; });
-    [["all", "Semua"], ["pengajuan", "Pengajuan alat"]].concat(LSTAT).forEach(function (s) {
+    [["all", "Semua"], ["pelaporan", "Pelaporan"], ["pengajuan", "Pengajuan"]].concat(LSTAT).forEach(function (s) {
       box.append(h("button", {
         type: "button", class: "chipbtn", "aria-pressed": String(state.lFilter === s[0]),
         onclick: function () { state.lFilter = s[0]; state.lLimit = 15; renderLaporan(); }
@@ -2080,9 +2083,11 @@
     });
   }
   function stepsEl(r) {
+    var pg = isPengajuan(r);
+    var stList = pg ? PSTAT : LSTAT;
     var idx = { dilaporkan: 0, dikerjakan: 1, selesai: 2 }[r.status];
-    var ol = h("ol", { class: "steps", "aria-label": "Perkembangan laporan" });
-    [["Dilaporkan", r.created_at], ["Dikerjakan", r.dikerjakan_pada], ["Selesai", r.selesai_pada]].forEach(function (s, i) {
+    var ol = h("ol", { class: "steps", "aria-label": pg ? "Alur pengajuan" : "Perkembangan pelaporan" });
+    [[stList[0][1], r.created_at], [stList[1][1], r.dikerjakan_pada], [stList[2][1], r.selesai_pada]].forEach(function (s, i) {
       ol.append(h("li", { class: i < idx ? "done" : i === idx ? "now" : "" },
         h("span", { class: "stepname" }, s[0]),
         h("span", { class: "stepdate" }, s[1] ? tsDate(s[1]) : "-")));
@@ -2090,13 +2095,15 @@
     return ol;
   }
   function manageEl(r) {
+    var pg = isPengajuan(r);
+    var stList = pg ? PSTAT : LSTAT;
     var d = state.lDraft && state.lDraft.id === r.id ? state.lDraft : { id: r.id, status: r.status, note: r.catatan_pengurus || "" };
     state.lDraft = d;
     var sel = h("select", { id: "lm-status" });
-    LSTAT.forEach(function (s) { sel.append(h("option", { value: s[0] }, s[1])); });
+    stList.forEach(function (s) { sel.append(h("option", { value: s[0] }, s[1])); });
     sel.value = d.status;
     sel.addEventListener("input", function () { d.status = sel.value; });
-    var note = h("textarea", { id: "lm-note", rows: "3", maxlength: "1000", placeholder: "Contoh: Sudah dihubungi PLN, perbaikan dijadwalkan Senin." });
+    var note = h("textarea", { id: "lm-note", rows: "3", maxlength: "1000", placeholder: pg ? "Contoh: Sudah masuk agenda rapat RT bulan ini." : "Contoh: Sudah dihubungi PLN, perbaikan dijadwalkan Senin." });
     note.value = d.note;
     note.addEventListener("input", function () { d.note = note.value; });
     var act = h("div", { class: "rowact left" },
@@ -2104,31 +2111,36 @@
       h("button", { type: "button", class: "btn ghost small", onclick: function () { toggleTampil(r); } }, r.tampil ? "Sembunyikan dari warga" : "Tampilkan lagi"));
     if (state.lConfirmDel === r.id) {
       act.append(
-        h("button", { type: "button", class: "btn danger small", onclick: function () { deleteLaporan(r); } }, "Ya, hapus laporan"),
+        h("button", { type: "button", class: "btn danger small", onclick: function () { deleteLaporan(r); } }, pg ? "Ya, hapus pengajuan" : "Ya, hapus laporan"),
         h("button", { type: "button", class: "btn ghost small", onclick: function () { state.lConfirmDel = null; renderLaporan(); } }, "Batal"));
     } else {
       act.append(h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.lConfirmDel = r.id; renderLaporan(); } }, "Hapus"));
     }
     return h("div", { class: "manage" },
       h("div", { class: "field" }, h("label", { for: "lm-status" }, "Status"), sel),
-      h("div", { class: "field" }, h("label", { for: "lm-note" }, "Catatan untuk warga (tampil di bawah laporan)"), note),
+      h("div", { class: "field" }, h("label", { for: "lm-note" }, "Catatan untuk warga (tampil di bawah)"), note),
       act);
   }
   function laporEl(r) {
+    var pg = isPengajuan(r);
+    var stLabel = labelOf(pg ? PSTAT : LSTAT, r.status);
+    var subLine = pg
+      ? (r.lokasi ? h("p", { class: "postdate" }, "Tujuan / Lokasi: " + r.lokasi) : null)
+      : h("p", { class: "postdate" }, "Kejadian " + longDate(r.tanggal_kejadian) + (r.lokasi ? " · " + r.lokasi : ""));
     var body = h("div", { class: "postbody" },
       h("div", { class: "lhead" },
-        h("span", { class: "status st-" + r.status }, labelOf(LSTAT, r.status)),
-        isPengajuan(r) ? h("span", { class: "chip pengajuan" }, "Pengajuan alat") : null,
+        h("span", { class: "status st-" + r.status }, stLabel),
+        pg ? h("span", { class: "chip pengajuan" }, "Pengajuan") : h("span", { class: "chip" }, "Pelaporan"),
         h("span", { class: "chip" }, labelOf(LKAT, r.kategori)),
         state.admin && r.tampil === false ? h("span", { class: "chip alt" }, "Disembunyikan") : null),
       h("h3", {}, r.judul),
-      h("p", { class: "postdate" }, "Kejadian " + longDate(r.tanggal_kejadian) + (r.lokasi ? " · " + r.lokasi : "")),
+      subLine,
       r.isi ? h("p", { class: "posttext" }, r.isi) : null,
       stepsEl(r),
       r.catatan_pengurus ? h("p", { class: "pnote" }, h("strong", {}, "Catatan pengurus: "), r.catatan_pengurus) : null);
     if (state.admin) {
       var who = [r.nama_pelapor, r.kontak_pelapor].filter(Boolean).join(" · ");
-      body.append(h("p", { class: "hint" }, "Pelapor (hanya terlihat pengurus): " + (who || "tidak dicantumkan")));
+      body.append(h("p", { class: "hint" }, (pg ? "Pengaju" : "Pelapor") + " (hanya terlihat pengurus): " + (who || "tidak dicantumkan")));
       if (state.lManage === r.id) body.append(manageEl(r));
       body.append(h("div", { class: "rowact left" },
         h("button", {
@@ -2146,25 +2158,110 @@
     card.append(body);
     return h("li", { class: "post lap" }, card);
   }
+  function renderLapChart() {
+    var box = $("#l-chart");
+    box.textContent = "";
+    var all = state.lap || [];
+    if (!all.length) { box.hidden = true; return; }
+    box.hidden = false;
+
+    var pg = all.filter(isPengajuan).length;
+    var pel = all.length - pg;
+    var r = 46, circ = 2 * Math.PI * r;
+    var lenPel = (pel / all.length) * circ;
+    var lenPg = circ - lenPel;
+    var svg = svgEl("svg", { viewBox: "0 0 124 124", width: 124, height: 124, role: "img", "aria-label": "Diagram statistik pelaporan dan pengajuan" });
+    svg.appendChild(svgEl("circle", { cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--track)", "stroke-width": 16 }));
+    if (lenPg > 0) {
+      svg.appendChild(svgEl("circle", {
+        cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--blue-700, #2563eb)", "stroke-width": 16,
+        "stroke-dasharray": lenPg.toFixed(2) + " " + circ.toFixed(2),
+        "stroke-dashoffset": (-lenPel).toFixed(2),
+        transform: "rotate(-90 62 62)"
+      }));
+    }
+    if (lenPel > 0) {
+      svg.appendChild(svgEl("circle", {
+        cx: 62, cy: 62, r: r, fill: "none", stroke: "var(--o)", "stroke-width": 16,
+        "stroke-dasharray": lenPel.toFixed(2) + " " + circ.toFixed(2),
+        transform: "rotate(-90 62 62)"
+      }));
+    }
+
+    var ringBox = h("div", { class: "fc-ring-box" },
+      svg,
+      h("div", { class: "fc-ring-center" },
+        h("strong", {}, String(all.length)),
+        h("span", {}, "Total")));
+
+    var stCnt = { dilaporkan: 0, dikerjakan: 0, selesai: 0 };
+    all.forEach(function (x) { if (x.status in stCnt) stCnt[x.status]++; });
+    var leg = h("div", { class: "pr-legend" },
+      h("div", { class: "pr-leg-row" },
+        h("span", { class: "pr-leg-lbl" }, h("span", { class: "pr-leg-dot", style: "background:var(--o)" }), "Pelaporan"),
+        h("strong", { class: "num" }, pel + " (" + Math.round((pel / all.length) * 100) + "%)")),
+      h("div", { class: "pr-leg-row" },
+        h("span", { class: "pr-leg-lbl" }, h("span", { class: "pr-leg-dot", style: "background:var(--blue-700, #2563eb)" }), "Pengajuan"),
+        h("strong", { class: "num" }, pg + " (" + Math.round((pg / all.length) * 100) + "%)")),
+      h("div", { class: "pr-leg-row", style: "border-top:1px solid var(--line);padding-top:6px;margin-top:2px;" },
+        h("span", { class: "pr-leg-lbl" }, "Diajukan / Dilaporkan"),
+        h("strong", { class: "num" }, String(stCnt.dilaporkan))),
+      h("div", { class: "pr-leg-row" },
+        h("span", { class: "pr-leg-lbl" }, "Dirumuskan / Dikerjakan"),
+        h("strong", { class: "num" }, String(stCnt.dikerjakan))),
+      h("div", { class: "pr-leg-row" },
+        h("span", { class: "pr-leg-lbl" }, "Disetujui / Selesai"),
+        h("strong", { class: "num" }, String(stCnt.selesai))));
+
+    var card1 = h("article", { class: "panel fchart-card" },
+      h("header", {}, h("div", {}, h("h3", {}, "Statistik pelaporan & pengajuan"), h("span", { class: "hint" }, "Perbandingan jenis & status penanganan"))),
+      h("div", { class: "fc-donut-top" }, ringBox, leg));
+
+    var catCounts = {};
+    all.forEach(function (x) { catCounts[x.kategori] = (catCounts[x.kategori] || 0) + 1; });
+    var cats = LKAT.map(function (c) { return { id: c[0], label: c[1], n: catCounts[c[0]] || 0 }; })
+      .filter(function (c) { return c.n > 0; })
+      .sort(function (a, b) { return b.n - a.n; });
+    var maxCat = cats.length ? cats[0].n : 1;
+    var catBox = h("div", { class: "pr-road-list" });
+    cats.forEach(function (c) {
+      var pct = Math.max(6, Math.round((c.n / maxCat) * 100));
+      catBox.append(h("div", { class: "pr-road-item" },
+        h("div", { class: "pr-road-head" },
+          h("span", { class: "pr-road-name" }, c.label),
+          h("span", { class: "pr-road-meta" }, c.n + " kiriman")),
+        h("div", { class: "pr-road-track" },
+          h("div", { class: "pr-road-fill", style: "width:" + pct + "%;background:var(--o)" }))));
+    });
+
+    var card2 = h("article", { class: "panel fchart-card" },
+      h("header", {}, h("div", {}, h("h3", {}, "Distribusi per kategori"), h("span", { class: "hint" }, "Topik yang paling banyak dilaporkan / diajukan"))),
+      catBox);
+
+    box.append(card1, card2);
+  }
   function renderLaporan() {
     var wrap = $("#l-list"), err = $("#l-error");
     wrap.textContent = "";
     $("#l-more-wrap").hidden = true;
     $("#l-chips").hidden = true;
+    $("#l-chart").hidden = true;
     if (!sb) { err.hidden = true; wrap.append(h("p", { class: "empty card" }, "Portal belum terhubung ke Supabase. Isi file config.js sesuai panduan di README.")); $("#btn-ladd").hidden = true; return; }
     $("#btn-ladd").hidden = false;
     if (state.lError) { err.textContent = secErr(state.lError, "laporan", "Laporan"); err.hidden = false; return; }
     err.hidden = true;
-    if (!state.lLoaded) { wrap.append(h("p", { class: "empty card" }, "Memuat laporan...")); return; }
-    if (!state.lap.length) { wrap.append(h("p", { class: "empty card" }, "Belum ada laporan. Klik Buat laporan bila ada yang perlu ditangani.")); return; }
+    if (!state.lLoaded) { wrap.append(h("p", { class: "empty card" }, "Memuat pelaporan & pengajuan...")); return; }
+    if (!state.lap.length) { wrap.append(h("p", { class: "empty card" }, "Belum ada pelaporan atau pengajuan. Klik Buat pelaporan / pengajuan untuk mengirim.")); return; }
+    renderLapChart();
     $("#l-chips").hidden = false;
     renderLapChips();
     var rows = state.lap.filter(function (r) {
       if (state.lFilter === "all") return true;
+      if (state.lFilter === "pelaporan") return !isPengajuan(r);
       if (state.lFilter === "pengajuan") return isPengajuan(r);
       return r.status === state.lFilter;
     });
-    if (!rows.length) { wrap.append(h("p", { class: "empty card" }, "Tidak ada laporan atau pengajuan dengan filter ini.")); return; }
+    if (!rows.length) { wrap.append(h("p", { class: "empty card" }, "Tidak ada pelaporan atau pengajuan dengan filter ini.")); return; }
     var ol = h("ol", { class: "timeline" });
     rows.slice(0, state.lLimit).forEach(function (r) { ol.append(laporEl(r)); });
     wrap.append(ol);
@@ -2215,14 +2312,14 @@
   }
   function syncLFormMode() {
     var isPg = pick("l-jenis") === "pengajuan";
+    $("#l-tgl-wrap").hidden = isPg;
     $("#l-judul-lbl").textContent = isPg ? "Alat atau rencana gang yang diajukan" : "Apa yang dilaporkan?";
     $("#l-judul").placeholder = isPg ? "Contoh: Pengajuan 2 lampu sorot & gerobak sampah Gang Mawar" : "Contoh: Lampu jalan mati di depan pos ronda";
-    $("#l-tgl-lbl").textContent = isPg ? "Tanggal pengajuan" : "Tanggal kejadian";
-    $("#l-lok-lbl").textContent = isPg ? "Gang / lokasi rencana" : "Lokasi (gang dan nomor rumah terdekat)";
-    $("#l-lokasi").placeholder = isPg ? "Contoh: Gang Mawar RT 007" : "Contoh: Gang Mawar, depan rumah nomor 7";
-    $("#l-isi-lbl").textContent = isPg ? "Rincian kebutuhan & alasan (untuk dibahas di rapat RT)" : "Keterangan";
+    $("#l-lok-lbl").textContent = isPg ? "Gang / tujuan pengajuan" : "Lokasi (gang dan nomor rumah terdekat)";
+    $("#l-lokasi").placeholder = isPg ? "Contoh: Inventaris RT 007 / Gang Mawar" : "Contoh: Gang Mawar, depan rumah nomor 7";
+    $("#l-isi-lbl").textContent = isPg ? "Rincian kebutuhan & alasan (untuk dirumuskan di rapat RT)" : "Keterangan";
     $("#l-isi").placeholder = isPg ? "Jelaskan alat yang dibutuhkan atau rencana kegiatan/perbaikan gang." : "Ceritakan singkat apa yang terjadi.";
-    $("#l-submit").textContent = isPg ? "Kirim pengajuan" : "Kirim laporan";
+    $("#l-submit").textContent = isPg ? "Kirim pengajuan" : "Kirim pelaporan";
   }
   function resetLForm() {
     $("#lform").reset();
@@ -2252,12 +2349,12 @@
     var isPg = pick("l-jenis") === "pengajuan";
     var judul = $("#l-judul").value.trim().replace(/\s+/g, " ");
     var lokasi = $("#l-lokasi").value.trim().replace(/\s+/g, " ");
-    var tanggal = $("#l-tanggal").value;
+    var tanggal = isPg ? todayISO() : $("#l-tanggal").value;
     var kontak = $("#l-kontak").value.trim();
     if (!judul) { msg.textContent = isPg ? "Isi alat atau rencana gang yang diajukan." : "Isi apa yang dilaporkan."; return; }
-    if (!lokasi) { msg.textContent = isPg ? "Isi gang atau lokasi rencana." : "Isi lokasi kejadian supaya pengurus mudah menemukannya."; return; }
-    if (!tanggal) { msg.textContent = isPg ? "Isi tanggal pengajuan." : "Isi tanggal kejadian."; return; }
-    if (tanggal > todayISO()) { msg.textContent = "Tanggal tidak boleh di masa depan."; return; }
+    if (!lokasi) { msg.textContent = isPg ? "Isi gang atau tujuan pengajuan." : "Isi lokasi kejadian supaya pengurus mudah menemukannya."; return; }
+    if (!isPg && !tanggal) { msg.textContent = "Isi tanggal kejadian."; return; }
+    if (!isPg && tanggal > todayISO()) { msg.textContent = "Tanggal kejadian tidak boleh di masa depan."; return; }
     if (kontak && !validPhone(kontak)) { msg.textContent = "Nomor telepon tidak valid. Kosongkan jika tidak ingin dihubungi."; return; }
     if (Date.now() - lastSent() < 60000) { msg.textContent = "Mohon tunggu satu menit sebelum mengirim berikutnya."; return; }
     var file = $("#l-foto").files[0], type = null;

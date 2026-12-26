@@ -180,15 +180,15 @@
     </div>
   </section>
 
-  <!-- ===== LAPORAN & PENGAJUAN WARGA ===== -->
+  <!-- ===== PELAPORAN & PENGAJUAN WARGA ===== -->
   <section class="tabpanel" id="tab-laporan" role="tabpanel" hidden>
     <div class="toolbar">
       <div>
-        <h2>Laporan &amp; pengajuan warga</h2>
-        <p class="hint">Laporkan masalah lingkungan atau ajukan kebutuhan alat &amp; rencana gang Anda untuk dikumpulkan dan dirumuskan pada rapat RT. Tanpa login.</p>
+        <h2>Pelaporan &amp; pengajuan warga</h2>
+        <p class="hint">Laporkan masalah lingkungan (Pelaporan) atau ajukan kebutuhan alat &amp; rencana gang Anda (Pengajuan) untuk dibahas bersama RT. Tanpa login.</p>
       </div>
       <div class="group">
-        <button type="button" class="btn" id="btn-ladd">Buat laporan / pengajuan</button>
+        <button type="button" class="btn" id="btn-ladd">Buat pelaporan / pengajuan</button>
       </div>
     </div>
 
@@ -196,7 +196,7 @@
 
     <section class="panel" id="lPanel" hidden aria-labelledby="lform-title">
       <header>
-        <h2 id="lform-title">Buat laporan atau pengajuan</h2>
+        <h2 id="lform-title">Buat pelaporan atau pengajuan</h2>
         <span class="hint">Nama dan nomor telepon hanya terlihat oleh pengurus.</span>
       </header>
       <form id="lform" novalidate autocomplete="off">
@@ -205,9 +205,9 @@
             <legend>Jenis kiriman</legend>
             <div class="seg">
               <input type="radio" name="l-jenis" id="l-jenis-laporan" value="laporan" checked>
-              <label for="l-jenis-laporan" class="k">Laporan masalah</label>
+              <label for="l-jenis-laporan" class="k">Pelaporan</label>
               <input type="radio" name="l-jenis" id="l-jenis-pengajuan" value="pengajuan">
-              <label for="l-jenis-pengajuan" class="m">Pengajuan alat / rencana gang</label>
+              <label for="l-jenis-pengajuan" class="m">Pengajuan</label>
             </div>
           </fieldset>
           <div class="field wide">
@@ -218,7 +218,7 @@
             <label for="l-kategori" id="l-kat-lbl">Kategori</label>
             <select id="l-kategori"></select>
           </div>
-          <div class="field">
+          <div class="field" id="l-tgl-wrap">
             <label for="l-tanggal" id="l-tgl-lbl">Tanggal kejadian</label>
             <input type="date" id="l-tanggal">
           </div>
@@ -259,7 +259,8 @@
       </form>
     </section>
 
-    <div class="agechips" id="l-chips" role="group" aria-label="Filter status laporan dan pengajuan"></div>
+    <section class="pr-charts" id="l-chart" aria-label="Statistik pelaporan dan pengajuan" hidden></section>
+    <div class="agechips" id="l-chips" role="group" aria-label="Filter status pelaporan dan pengajuan"></div>
     <div id="l-list"></div>
     <div class="actions" id="l-more-wrap" hidden>
       <button type="button" class="btn ghost" id="l-more">Tampilkan yang lebih lama</button>
