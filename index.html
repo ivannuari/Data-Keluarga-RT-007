@@ -27,7 +27,10 @@
     </div>
     <div class="who">
       <span class="badge" id="roleBadge" hidden></span>
-      <button type="button" class="btn ghost small" id="btn-login">Masuk pengurus</button>
+      <button type="button" class="btn ghost small btn-auth" id="btn-login">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        <span>Sign In / Sign Up</span>
+      </button>
       <button type="button" class="btn ghost small" id="btn-logout" hidden>Keluar</button>
     </div>
   </header>
@@ -830,6 +833,113 @@
       </div>
     </section>
   </section>
+
+  <!-- ===== WARGA GANG (PIC per gang, Ketua & Wakil semua gang) ===== -->
+  <section class="tabpanel" id="tab-gang" role="tabpanel" hidden>
+    <div class="toolbar">
+      <div>
+        <h2>Warga Gang</h2>
+        <p class="hint" id="wg-sub">Kelola status pembayaran iuran bulanan dan kehadiran ronda warga per gang.</p>
+      </div>
+    </div>
+
+    <div id="wg-err" class="notice err" hidden></div>
+
+    <section class="panel" aria-label="Filter Warga Gang">
+      <div class="filterbar">
+        <div class="field">
+          <label for="wg-bulan">Bulan</label>
+          <input type="month" id="wg-bulan">
+        </div>
+        <div class="field" id="wg-gang-field">
+          <label for="wg-gang">Gang</label>
+          <select id="wg-gang">
+            <option value="">Semua gang</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="wg-q">Cari warga / no. rumah</label>
+          <input type="search" id="wg-q" placeholder="Nama atau no. rumah...">
+        </div>
+      </div>
+      <p class="hint" id="wg-stats" style="margin-top:10px;"></p>
+    </section>
+
+    <section class="panel ledger" id="wg-rekap" hidden aria-labelledby="wg-rekap-title">
+      <div class="ledger-head">
+        <h2 id="wg-rekap-title">Rekap setoran iuran per gang</h2>
+        <span class="hint">Klik baris gang untuk menyaring daftar di bawah</span>
+      </div>
+      <div class="tablewrap" id="wg-rekap-table"></div>
+    </section>
+
+    <section class="panel ledger" aria-labelledby="wg-list-title">
+      <div class="ledger-head">
+        <h2 id="wg-list-title">Daftar warga gang</h2>
+        <span class="hint" id="wg-count"></span>
+      </div>
+      <div class="tablewrap" id="wg-table"></div>
+    </section>
+  </section>
+
+  <!-- ===== GALERI KEGIATAN RT (semua orang melihat; pengurus mengunggah) ===== -->
+  <section class="tabpanel" id="tab-galeri" role="tabpanel" hidden>
+    <div class="toolbar">
+      <div>
+        <h2>Galeri Kegiatan RT</h2>
+        <p class="hint">Dokumentasi kerja bakti, 17 Agustus, rapat RT, dan kegiatan warga lainnya.</p>
+      </div>
+      <div class="group">
+        <button type="button" class="btn" id="btn-gladd" hidden>Tambah foto</button>
+      </div>
+    </div>
+    <div id="gl-err" class="notice err" hidden></div>
+
+    <section class="panel" id="gl-panel" hidden aria-labelledby="gl-form-title">
+      <header><h2 id="gl-form-title">Unggah foto kegiatan</h2></header>
+      <form id="glform" novalidate autocomplete="off">
+        <div class="grid">
+          <div class="field">
+            <label for="gl-kegiatan">Nama kegiatan</label>
+            <input type="text" id="gl-kegiatan" list="gl-keg-list" maxlength="120" placeholder="Contoh: Kerja Bakti Desember 2026" required>
+            <datalist id="gl-keg-list"></datalist>
+          </div>
+          <div class="field">
+            <label for="gl-tgl">Tanggal kegiatan</label>
+            <input type="date" id="gl-tgl" required>
+          </div>
+          <div class="field wide">
+            <label for="gl-ket">Keterangan singkat (opsional)</label>
+            <input type="text" id="gl-ket" maxlength="200" placeholder="Contoh: Pembersihan saluran air Gang Merpati">
+          </div>
+          <div class="field wide">
+            <label for="gl-foto">Pilih foto (otomatis dikompres ringan sebelum diunggah)</label>
+            <input type="file" id="gl-foto" accept="image/jpeg,image/png,image/webp">
+            <span class="hint" id="gl-comp-info">Maksimal resolusi 1024px, target ukuran di bawah 220 KB agar hemat kuota &amp; penyimpanan.</span>
+            <img id="gl-preview" alt="Pratinjau foto galeri" hidden style="max-height:180px;border-radius:10px;margin-top:8px;object-fit:contain;">
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn" id="gl-submit">Simpan foto</button>
+          <button type="button" class="btn ghost" id="gl-cancel">Batal</button>
+        </div>
+        <p class="hint" id="gl-msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-label="Filter Galeri">
+      <div class="filterbar">
+        <div class="field">
+          <label for="gl-filter">Kegiatan</label>
+          <select id="gl-filter">
+            <option value="">Semua kegiatan</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <div id="gl-list" class="gl-groups"></div>
+  </section>
   <!-- ===== RONDA (semua orang) ===== -->
   <section class="tabpanel" id="tab-ronda" role="tabpanel" hidden>
     <div class="toolbar">
@@ -1166,6 +1276,91 @@
     </section>
   </section>
 
+  <!-- ===== PROFIL SAYA (Warga / Pengurus yang Login) ===== -->
+  <section class="tabpanel" id="tab-profil" role="tabpanel" hidden>
+    <div class="toolbar">
+      <div>
+        <h2>Profil saya</h2>
+        <p class="hint">Informasi akun, data anggota keluarga (satu KK), jadwal ronda keluarga, dan pembaruan data ke PIC.</p>
+      </div>
+    </div>
+
+    <div id="prof-card" class="panel prof-card"></div>
+
+    <section class="panel" id="prof-verif-panel" hidden aria-labelledby="pv-title">
+      <header>
+        <h3 id="pv-title">Hubungkan &amp; Verifikasi Data Warga</h3>
+        <span class="hint">Masukkan data Kepala Keluarga sesuai KK untuk membuka data keluarga Anda.</span>
+      </header>
+      <form id="pvform" novalidate autocomplete="off">
+        <div class="grid">
+          <div class="field">
+            <label for="pv-nama">Nama lengkap Kepala Keluarga</label>
+            <input type="text" id="pv-nama" maxlength="100" placeholder="Contoh: Budi Santoso">
+          </div>
+          <div class="field">
+            <label for="pv-gang">Gang</label>
+            <input type="text" id="pv-gang" list="gang-list" maxlength="40" placeholder="Contoh: Gang Merpati">
+          </div>
+          <div class="field">
+            <label for="pv-rumah">Nomor Rumah</label>
+            <input type="text" id="pv-rumah" maxlength="20" placeholder="Contoh: C6/18">
+          </div>
+          <div class="field">
+            <label for="pv-kk4">4 digit terakhir No. KK</label>
+            <input type="text" id="pv-kk4" maxlength="4" inputmode="numeric" placeholder="Contoh: 4464">
+          </div>
+        </div>
+        <div class="actions" style="margin-top: 14px;">
+          <button type="submit" class="btn" id="pv-submit">Verifikasi Data Saya</button>
+          <span class="hint" id="pv-msg" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" id="prof-keluarga-panel" hidden aria-labelledby="pk-title">
+      <header>
+        <div>
+          <h3 id="pk-title">Data Anggota Keluarga (Satu KK)</h3>
+          <span class="hint" id="pk-sub"></span>
+        </div>
+        <button type="button" class="btn ghost small" id="btn-pk-update">Ajukan pembaruan data ke PIC</button>
+      </header>
+      <div id="pk-list" class="prof-fam-grid"></div>
+    </section>
+
+    <section class="panel" id="prof-iuran-panel" hidden aria-labelledby="pi-title">
+      <header>
+        <h3 id="pi-title">Status Iuran Bulan Ini</h3>
+      </header>
+      <div id="pi-list"></div>
+    </section>
+
+    <section class="panel" id="prof-ronda-panel" hidden aria-labelledby="prn-title">
+      <header>
+        <h3 id="prn-title">Jadwal Ronda Keluarga Bulan Ini</h3>
+      </header>
+      <div id="prn-list"></div>
+    </section>
+
+    <section class="panel" id="prof-aktivitas-panel" hidden aria-labelledby="pa-title">
+      <header>
+        <h3 id="pa-title">Aktivitas Pribadi</h3>
+      </header>
+      <div id="pa-list" class="kal-ev-list"></div>
+    </section>
+
+    <section class="panel" id="prof-admin-verif" hidden aria-labelledby="pav-title">
+      <header>
+        <div>
+          <h3 id="pav-title">Persetujuan Akun Warga Baru</h3>
+          <span class="hint">Khusus Pengurus / PIC: tinjau pendaftar warga yang belum terverifikasi otomatis.</span>
+        </div>
+      </header>
+      <div id="pav-list"></div>
+    </section>
+  </section>
+
   <footer class="site-credit">Dibuat oleh <strong>@ivannuari</strong> / Gawe Dewe Studio</footer>
 </main>
 </div>
@@ -1224,42 +1419,85 @@
   <div class="proof-card login-card">
     <div class="proof-head">
       <div>
-        <h2 id="login-title">Masuk sebagai pengurus</h2>
-        <p class="hint">Masuk dengan email dan kata sandi (password) yang sudah diberikan oleh pengurus RT.</p>
+        <h2 id="login-title">Sign In / Sign Up</h2>
+        <p class="hint" id="login-sub">Masuk dengan email &amp; kata sandi atau akun Google Anda.</p>
       </div>
       <button type="button" class="btn ghost small" id="login-cancel">Tutup</button>
     </div>
-    <form id="loginForm" class="login-form-modal" novalidate>
-      <div class="field">
-        <label for="l-email">Email</label>
-        <input type="email" id="l-email" autocomplete="username" inputmode="email" placeholder="contoh@rt007.id">
+
+    <div class="auth-switch" role="tablist" aria-label="Pilih masuk atau daftar">
+      <button type="button" class="auth-tab" id="auth-tab-in" role="tab" aria-selected="true">Sign In</button>
+      <button type="button" class="auth-tab" id="auth-tab-up" role="tab" aria-selected="false">Sign Up (Daftar)</button>
+    </div>
+
+    <div id="login-pane-in">
+      <form id="loginForm" class="login-form-modal" novalidate>
+        <div class="field">
+          <label for="l-email">Email</label>
+          <input type="email" id="l-email" autocomplete="username" inputmode="email" placeholder="contoh@gmail.com">
+        </div>
+        <div class="field">
+          <label for="l-pass">Kata sandi (Password)</label>
+          <input type="password" id="l-pass" autocomplete="current-password" placeholder="Masukkan kata sandi">
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn" id="login-submit">Masuk</button>
+          <span class="hint" id="login-msg" role="status"></span>
+        </div>
+      </form>
+      <div class="login-or" style="margin: 12px 0;"><span>atau</span></div>
+      <button type="button" class="btn-google" id="btn-login-google">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.02c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.55.38-2.27V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.11z"/>
+          <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.28 6.62l4 3.11c.95-2.84 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        <span>Masuk dengan akun Google</span>
+      </button>
+      <div class="login-roles" style="margin-top: 14px;">
+        <p class="login-roles-title">Informasi Akun Portal</p>
+        <ul>
+          <li><strong>Warga RT 007:</strong> Silakan mendaftarkan diri melalui tab <strong>Sign Up (Daftar)</strong> sesuai data Kepala Keluarga, atau masuk dengan akun Google.</li>
+          <li><strong>Pengurus (Ketua, Wakil, PIC &amp; Ibu RT):</strong> Akun yang terdaftar sebagai pengurus akan <strong>otomatis terdeteksi sebagai pengurus</strong> (bukan akun warga biasa) sesuai jabatan/role masing-masing.</li>
+        </ul>
       </div>
-      <div class="field">
-        <label for="l-pass">Kata sandi (Password)</label>
-        <input type="password" id="l-pass" autocomplete="current-password" placeholder="Masukkan kata sandi">
-      </div>
-      <div class="actions">
-        <button type="submit" class="btn" id="login-submit">Masuk</button>
-        <span class="hint" id="login-msg" role="status"></span>
-      </div>
-    </form>
-    <div class="login-or"><span>atau</span></div>
-    <button type="button" class="btn-google" id="btn-login-google">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
-        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.02c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z"/>
-        <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.55.38-2.27V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.11z"/>
-        <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.28 6.62l4 3.11c.95-2.84 3.6-4.96 6.72-4.96z"/>
-      </svg>
-      <span>Masuk dengan akun Google</span>
-    </button>
-    <div class="login-roles">
-      <p class="login-roles-title">Keterangan Role, Tugas &amp; Fungsi</p>
-      <ul>
-        <li><strong>Ketua &amp; Wakil RT:</strong> Akses penuh mengelola keuangan, berita, pengumuman, kontak penting, laporan &amp; pengajuan, program RT, data warga, jadwal ronda, inventaris, iklan, dan daftar pengurus.</li>
-        <li><strong>PIC (Penanggung Jawab Gang):</strong> Mengelola data warga (lihat, tambah, ubah), menulis &amp; mengelola berita sendiri, mengelola inventaris, serta mengatur jadwal &amp; absensi ronda.</li>
-        <li><strong>Ibu RT:</strong> Mengelola data warga (lihat, tambah, ubah), mengelola inventaris, serta menulis &amp; mengelola berita sendiri.</li>
-      </ul>
+    </div>
+
+    <div id="login-pane-up" hidden>
+      <form id="signupForm" class="login-form-modal" novalidate autocomplete="off">
+        <div class="field">
+          <label for="reg-nama">Nama lengkap Kepala Keluarga (wajib)</label>
+          <input type="text" id="reg-nama" maxlength="100" placeholder="Sesuai KK, contoh: Budi Santoso">
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="reg-gang">Gang (wajib)</label>
+            <input type="text" id="reg-gang" list="gang-list" maxlength="40" placeholder="Contoh: Gang Merpati">
+          </div>
+          <div class="field">
+            <label for="reg-rumah">Nomor Rumah (wajib)</label>
+            <input type="text" id="reg-rumah" maxlength="20" placeholder="Contoh: C6/18">
+          </div>
+        </div>
+        <div class="field">
+          <label for="reg-kk4">4 digit terakhir Nomor KK (wajib untuk verifikasi warga)</label>
+          <input type="text" id="reg-kk4" maxlength="4" inputmode="numeric" placeholder="Contoh: 4464">
+        </div>
+        <div class="field">
+          <label for="reg-email">Alamat Email (wajib)</label>
+          <input type="email" id="reg-email" autocomplete="email" inputmode="email" placeholder="contoh@gmail.com">
+        </div>
+        <div class="field">
+          <label for="reg-pass">Kata sandi / Password (minimal 6 karakter)</label>
+          <input type="password" id="reg-pass" autocomplete="new-password" placeholder="Buat kata sandi">
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn" id="reg-submit">Daftar Akun Warga</button>
+          <span class="hint" id="reg-msg" role="status"></span>
+        </div>
+      </form>
+      <p class="hint" style="margin-top: 10px;">Data nama kepala keluarga, gang, nomor rumah, dan 4 digit akhir No. KK dicocokkan otomatis dengan data RT untuk memastikan pendaftar adalah warga RT 007.</p>
     </div>
   </div>
 </div>

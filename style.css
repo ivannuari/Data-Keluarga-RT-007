@@ -1336,6 +1336,31 @@ a.btn.adwa { color: #fff; }
 }
 .btn-google:hover { background: #f3f4f6; border-color: #d1d5db; }
 .btn-google:disabled { opacity: 0.65; cursor: wait; }
+.btn-auth { display: inline-flex; align-items: center; gap: 6px; }
+.auth-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.auth-tab {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-head);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-tab[aria-selected="true"] {
+  background: var(--o);
+  color: #111318;
+}
 
 /* ===== Peminjaman Inventaris RT ===== */
 .ivqty .iv-borrowed {
@@ -1813,6 +1838,27 @@ body.hero-theme .prnote {
 body.hero-theme .pnote strong,
 body.hero-theme .prnote-l { color: #ffc107; }
 body.hero-theme .prnote p { color: var(--fg); }
+body.hero-theme .prtitle { color: #ffffff; }
+body.hero-theme .prdesc { color: #cbd5e1; }
+body.hero-theme .prbar { background: var(--track); }
+body.hero-theme .prpct { color: #ffc107; }
+body.hero-theme .bcol { background: var(--surface); border-color: var(--line); color: var(--fg); }
+body.hero-theme .bcol h3 { color: #ffffff; }
+body.hero-theme .bcol .hint,
+body.hero-theme .bcol .empty { color: var(--muted); }
+body.hero-theme .bcol.unassigned { background: #161b26; border-color: rgba(245, 158, 11, 0.55); }
+body.hero-theme .bcol.unassigned h3 { color: #ffc107; }
+body.hero-theme .bcol.over { background: rgba(245, 158, 11, 0.12); border-color: #ffc107; }
+body.hero-theme .pchip { background: var(--surface-2); border-color: var(--line); border-left-color: #475569; color: var(--fg); }
+body.hero-theme .pchip:hover { border-color: rgba(245, 158, 11, 0.5); }
+body.hero-theme .pchip.moved { border-left-color: #ffc107; }
+body.hero-theme .pchip.sel { background: rgba(245, 158, 11, 0.16); border-color: #ffc107; border-left-color: #ffc107; }
+body.hero-theme .istat { background: var(--surface-2); border-color: var(--line); }
+body.hero-theme .istat strong { color: #ffc107; }
+body.hero-theme .istat span { color: var(--muted); }
+body.hero-theme .adrow .chip { background: var(--surface-2); color: var(--fg); border-color: var(--line); }
+body.hero-theme .addesc { color: #cbd5e1; }
+body.hero-theme .adlabel { background: rgba(245, 158, 11, 0.14); color: #ffc107; }
 
 /* ===== Sidebar Tag Berita di Beranda ===== */
 .beranda-layout {
@@ -2136,6 +2182,37 @@ body.hero-theme .fb-body .posttext { color: #cbd5e1; font-size: 0.94rem; line-he
 }
 .poll-opt.chosen .poll-stat { color: var(--accent-text); }
 .poll-foot { font-size: 0.78rem; color: var(--muted); }
+
+/* ===== Halaman Profil Saya (Warga) ===== */
+.prof-card {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 16px;
+}
+.prof-head { display: flex; align-items: center; gap: 16px; min-width: 0; width: 100%; }
+.prof-av { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 2px solid var(--o); background: #fff; flex: none; }
+.prof-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.prof-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.prof-name { font-family: var(--font-head); font-size: 1.18rem; font-weight: 700; color: var(--fg); }
+.prof-meta-row { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.86rem; color: var(--muted); }
+.prof-meta-row strong { color: var(--fg); }
+.prof-fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.prof-mem {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prof-mem.head { border-left: 4px solid var(--o); }
+.prof-mem-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.prof-mem-name { font-family: var(--font-head); font-weight: 700; font-size: 0.96rem; color: var(--fg); }
 body.hero-theme .tab { color: var(--muted); }
 body.hero-theme .tab:hover { background: var(--surface-2); color: var(--fg); }
 body.hero-theme .tab[aria-selected="true"] {
@@ -2315,3 +2392,57 @@ body.hero-theme .hero-code {
   body.hero-theme .hero-float.top { right: 0; }
   body.hero-theme .hero-float.bot { left: 0; }
 }
+
+/* ===== Komentar Berita & Pelaporan ===== */
+.lap-cmt-wrap { margin-top: 10px; }
+.cmt-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.cmt-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.cmt-item { padding: 8px 10px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); }
+.cmt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .82rem; }
+.cmt-role { font-size: .7rem; padding: 1px 7px; }
+.cmt-del { margin-left: auto; background: none; border: 0; color: var(--out); font-size: .76rem; cursor: pointer; padding: 2px 4px; }
+.cmt-del:hover { text-decoration: underline; }
+.cmt-body { margin: 4px 0 0; font-size: .9rem; color: var(--fg); overflow-wrap: anywhere; }
+.cmt-form { display: flex; gap: 8px; align-items: center; }
+.cmt-form input { flex: 1; min-width: 0; }
+.cmt-empty, .cmt-login-hint { margin: 0 0 8px; }
+
+/* ===== Galeri Dokumentasi Kegiatan RT ===== */
+.gl-groups { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.gl-head { margin-bottom: 12px; }
+.gl-head h3 { margin: 0; }
+.gl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.gl-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.gl-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: #0d1017;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.gl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
+.gl-thumb:hover img { transform: scale(1.03); }
+.gl-cap { padding: 8px 10px; font-size: .84rem; color: var(--fg); overflow-wrap: anywhere; }
+.gl-act { padding: 0 10px 10px; display: flex; gap: 6px; }
+
+/* ===== Rekap Setoran Iuran per Gang ===== */
+.wg-rekap-row:hover td { background: var(--soft); }
+.wg-rekap-row.active td { background: var(--soft); }
+.wg-rekap-total td { border-top: 2px solid var(--line); background: var(--surface-2); }

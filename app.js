@@ -395,7 +395,7 @@
     $("#wf-nik").closest("label").hidden = !state.admin;
     if (!state.admin) $("#wf-nik").checked = false;
     var wl = $("#welcome");
-    wl.hidden = !state.staff;
+    wl.hidden = !state.signedIn;
     var oldAv = wl.querySelector(".welcome-avatar");
     if (oldAv) oldAv.remove();
     if (state.staff) {
@@ -408,6 +408,12 @@
         : (state.role === "pic"
           ? "Akses Anda: menulis berita, menginput data warga, inventaris, dan mengatur jadwal ronda."
           : "Akses Anda: menulis berita, menginput data warga, dan inventaris."));
+    } else if (state.signedIn) {
+      var cw = state.wargaAkun || {};
+      var st = cw.status === "terverifikasi" ? "Terverifikasi" : cw.status === "ditolak" ? "Ditolak" : "Menunggu verifikasi pengurus";
+      $("#welcome-role").textContent = (cw.nama_kepala || state.email) + " (" + st + ")";
+      $("#welcome-sub").textContent = "Email akun: " + state.email
+        + (cw.gang || cw.no_rumah ? " · " + [cw.gang, cw.no_rumah ? "No. " + cw.no_rumah : ""].filter(Boolean).join(" ") : "");
     }
     if (state.signedIn) $("#loginPanel").hidden = true;
   }
@@ -476,10 +482,52 @@
   }
 
   // ---------- login ----------
+  async function loadWargaAkun(session) {
+    state.wargaAkun = null;
+    if (!sb || !state.signedIn) return;
+    try {
+      var pending = null;
+      try { pending = JSON.parse(localStorage.getItem("wargaseven_pending_verif") || "null"); } catch (e) { pending = null; }
+      if (pending && pending.nama) {
+        await sb.rpc("daftar_verifikasi_warga", {
+          p_nama_kepala: pending.nama,
+          p_gang: pending.gang || "",
+          p_no_rumah: pending.rumah || "",
+          p_kk_last4: pending.kk4 || ""
+        });
+        try { localStorage.removeItem("wargaseven_pending_verif"); } catch (e2) { /* abaikan */ }
+      }
+      var r = await sb.from("akun_warga").select("*").eq("user_id", session.user.id).maybeSingle();
+      if (!r.error && r.data) state.wargaAkun = r.data;
+      if (state.wargaAkun && state.wargaAkun.status === "terverifikasi") loadKeluargaSaya();
+    } catch (e) { /* tabel akun_warga belum dibuat */ }
+  }
+  async function loadKeluargaSaya() {
+    state.keluarga = [];
+    if (!sb || !state.signedIn) return;
+    try {
+      var r = await sb.rpc("keluarga_saya");
+      if (!r.error && Array.isArray(r.data)) {
+        state.keluarga = r.data;
+        if (activeTab() === "profil") renderProfil();
+      }
+    } catch (e) { /* abaikan */ }
+  }
+  async function loadPendingWargaAkun() {
+    state.pendingWarga = [];
+    if (!sb || !state.staff) return;
+    try {
+      var r = await sb.from("akun_warga").select("*").eq("status", "menunggu").order("created_at", { ascending: false });
+      if (!r.error && Array.isArray(r.data)) {
+        state.pendingWarga = r.data;
+        if (activeTab() === "profil") renderProfil();
+      }
+    } catch (e) { /* abaikan */ }
+  }
   async function refreshAuth(session) {
     state.signedIn = !!(session && session.user);
     state.email = state.signedIn ? (session.user.email || "") : "";
-    state.admin = false; state.staff = false; state.role = ""; state.label = ""; state.profile = null;
+    state.admin = false; state.staff = false; state.role = ""; state.label = ""; state.profile = null; state.wargaAkun = null;
     if (state.signedIn) {
       var r = await sb.rpc("profil_saya");
       if (r.error) {
@@ -496,8 +544,12 @@
       state.label = state.profile.label || "Pengurus";
       state.admin = state.role === "ketua" || state.role === "wakil";
     }
+    if (state.signedIn) {
+      await loadWargaAkun(session);
+      loadIuran();
+    }
     // Data warga hanya dimuat untuk pengurus. Pengunjung biasa tidak pernah meminta tabel ini.
-    if (state.staff) { if (!state.wLoaded) loadWarga(); } else { clearWarga(); }
+    if (state.staff) { if (!state.wLoaded) loadWarga(); loadPendingWargaAkun(); } else { clearWarga(); state.pendingWarga = []; }
     if (state.admin) { if (!state.gLoaded) loadPengurus(); } else { clearPengurus(); }
     if (!canAturRonda()) clearRondaAdmin();
     if (state.admin) { if (!state.iAdmLoaded) loadIklanAdmin(); } else { clearIklanAdmin(); }
@@ -538,6 +590,70 @@
     } catch (e) {
       btn.disabled = false;
       msg.textContent = "Login Google belum aktif di Supabase atau gagal dibuka.";
+    }
+  }
+  function switchAuthTab(mode) {
+    var up = mode === "up";
+    $("#auth-tab-in").setAttribute("aria-selected", String(!up));
+    $("#auth-tab-up").setAttribute("aria-selected", String(up));
+    $("#login-pane-in").hidden = up;
+    $("#login-pane-up").hidden = !up;
+    $("#login-msg").textContent = "";
+    $("#reg-msg").textContent = "";
+    $("#login-sub").textContent = up
+      ? "Daftar akun warga dengan data Kepala Keluarga yang sesuai data RT."
+      : "Masuk dengan email & kata sandi atau akun Google Anda.";
+  }
+  async function onSignup(ev) {
+    ev.preventDefault();
+    if (!sb) return;
+    var msg = $("#reg-msg");
+    var nama = $("#reg-nama").value.trim().replace(/\s+/g, " ");
+    var gang = $("#reg-gang").value.trim().replace(/\s+/g, " ");
+    var rumah = $("#reg-rumah").value.trim().replace(/\s+/g, " ");
+    var kk4 = digits($("#reg-kk4").value);
+    var email = $("#reg-email").value.trim();
+    var pass = $("#reg-pass").value;
+
+    if (nama.length < 3) { msg.textContent = "Isi nama lengkap Kepala Keluarga."; $("#reg-nama").focus(); return; }
+    if (!gang) { msg.textContent = "Isi nama gang."; $("#reg-gang").focus(); return; }
+    if (!rumah) { msg.textContent = "Isi nomor rumah."; $("#reg-rumah").focus(); return; }
+    if (kk4.length !== 4) { msg.textContent = "Isi tepat 4 digit terakhir Nomor KK."; $("#reg-kk4").focus(); return; }
+    if (!email || email.indexOf("@") < 1) { msg.textContent = "Isi alamat email yang valid."; $("#reg-email").focus(); return; }
+    if (pass.length < 6) { msg.textContent = "Kata sandi minimal 6 karakter."; $("#reg-pass").focus(); return; }
+
+    var btn = $("#reg-submit");
+    btn.disabled = true; btn.textContent = "Mendaftar..."; msg.textContent = "";
+    try {
+      var res = await sb.auth.signUp({
+        email: email,
+        password: pass,
+        options: { data: { nama_kepala: nama, gang: gang, no_rumah: rumah } }
+      });
+      if (res.error) throw res.error;
+      if (res.data && res.data.session) {
+        var ver = await sb.rpc("daftar_verifikasi_warga", {
+          p_nama_kepala: nama, p_gang: gang, p_no_rumah: rumah, p_kk_last4: kk4
+        });
+        var st = ver && ver.data && ver.data.status;
+        $("#signupForm").reset();
+        $("#loginPanel").hidden = true;
+        flashTemp(st === "terverifikasi"
+          ? "Akun berhasil didaftarkan & terverifikasi sebagai warga RT 007."
+          : "Akun terdaftar dan sedang menunggu verifikasi pengurus/PIC.", "ok");
+      } else {
+        try { localStorage.setItem("wargaseven_pending_verif", JSON.stringify({ nama: nama, gang: gang, rumah: rumah, kk4: kk4 })); } catch (e0) { /* abaikan */ }
+        $("#signupForm").reset();
+        msg.textContent = "Pendaftaran berhasil! Cek kotak masuk email Anda untuk konfirmasi sebelum Sign In.";
+      }
+    } catch (e) {
+      var em = e && e.message ? String(e.message) : "";
+      msg.textContent = /already registered/i.test(em)
+        ? "Email ini sudah terdaftar. Silakan masuk lewat tab Sign In."
+        : ("Gagal mendaftar: " + (em || "periksa koneksi internet."));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Daftar Akun Warga";
     }
   }
   async function onLogout() { await sb.auth.signOut(); resetForm(false); }
@@ -616,23 +732,24 @@
       cv.toBlob(function (b) { res(b); }, mime, quality);
     });
   }
-  async function compressCanvas(cv, origSize) {
+  async function compressCanvas(cv, origSize, targetBytes) {
     var mimes = ["image/webp", "image/jpeg"];
-    var qualities = [0.86, 0.80, 0.75];
+    var qualities = targetBytes ? [0.80, 0.72, 0.62, 0.52, 0.42] : [0.86, 0.80, 0.75];
     var best = null;
+    var limit = targetBytes || origSize;
     for (var i = 0; i < mimes.length; i++) {
       var mime = mimes[i];
       for (var j = 0; j < qualities.length; j++) {
         var blob = await canvasToCompressedBlob(cv, mime, qualities[j]);
         if (!blob || blob.type !== mime) break;
         if (!best || blob.size < best.blob.size) best = { blob: blob, type: mime };
-        if (!origSize || blob.size < origSize) return { blob: blob, type: mime };
+        if (!limit || blob.size <= limit) return { blob: blob, type: mime };
       }
       if (best) return best;
     }
     return null;
   }
-  async function prepareFile(file, type) {
+  async function prepareFile(file, type, opts) {
     if (type.indexOf("image/") !== 0) return { blob: file, type: type };
     var src = null;
     try {
@@ -640,7 +757,7 @@
       var w = src.naturalWidth || src.width;
       var h = src.naturalHeight || src.height;
       if (!w || !h) throw new Error("Dimensi gambar tidak valid.");
-      var max = 1920, scale = Math.min(1, max / Math.max(w, h));
+      var max = (opts && opts.max) ? opts.max : 1920, scale = Math.min(1, max / Math.max(w, h));
       var cv = document.createElement("canvas");
       cv.width = Math.max(1, Math.round(w * scale));
       cv.height = Math.max(1, Math.round(h * scale));
@@ -651,7 +768,7 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(src, 0, 0, cv.width, cv.height);
-      var out = await compressCanvas(cv, file.size);
+      var out = await compressCanvas(cv, file.size, opts && opts.targetBytes);
       if (!out) throw new Error("Kompresi gambar gagal.");
       return out;
     } catch (e) {
@@ -832,13 +949,16 @@
     { id: "info", label: "Kontak Penting" },
     { id: "keuangan", label: "Keuangan" },
     { id: "inventaris", label: "Inventaris" },
+    { id: "galeri", label: "Galeri" },
+    { id: "profil", label: "Profil Saya", auth: true },
     { id: "warga", label: "Data Warga", staff: true },
+    { id: "gang", label: "Warga Gang", ronda: true },
     { id: "atur", label: "Atur Ronda", ronda: true },
     { id: "iklan", label: "Iklan", admin: true },
     { id: "pengurus", label: "Pengurus", admin: true }
   ];
   function canAturRonda() { return state.admin || state.role === "pic"; }
-  function tabsFor() { return TABS.filter(function (t) { return (!t.admin || state.admin) && (!t.staff || state.staff) && (!t.ronda || canAturRonda()); }); }
+  function tabsFor() { return TABS.filter(function (t) { return (!t.auth || state.signedIn) && (!t.admin || state.admin) && (!t.staff || state.staff) && (!t.ronda || canAturRonda()); }); }
   function activeTab() {
     var t = (location.hash || "").slice(1);
     return tabsFor().some(function (x) { return x.id === t; }) ? t : "beranda";
@@ -852,9 +972,12 @@
     info: TICO('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.8a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
     keuangan: TICO('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><path d="M16 13.5h.01"/>'),
     warga: TICO('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6"/><path d="M17.5 14.7c2.2.5 3.5 2.3 3.5 5.3"/>'),
+    gang: TICO('<path d="M3 10.5 12 4l9 6.5"/><path d="M5 10v9h5v-5h4v5h5v-9"/><path d="M17 4.5v3"/>'),
     inventaris: TICO('<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5"/><path d="M12 12v9"/>'),
+    galeri: TICO('<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-4.5 4.5-2.5-2.5L3 18.5"/>'),
     atur: TICO('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h3M13 14h3M8 17h3"/>'),
     iklan: TICO('<path d="M3 11v2a1 1 0 0 0 1 1h3l8 4.5V5.5L7 10H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/>'),
+    profil: TICO('<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>'),
     pengurus: TICO('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/><path d="m16.5 3.5.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2z" fill="currentColor" stroke="none"/>')
   };
   function openMobNav() {
@@ -885,8 +1008,9 @@
   var NAV_GROUPS = [
     { id: "beranda", label: "Beranda", icon: "beranda", direct: "beranda" },
     { id: "grp-data", label: "Data RT", icon: "keuangan", items: ["keuangan", "program", "laporan"] },
-    { id: "grp-info", label: "Informasi", icon: "info", items: ["ronda", "info", "inventaris"] },
-    { id: "grp-admin", label: "Menu Pengurus", icon: "pengurus", items: ["warga", "atur", "iklan", "pengurus"] }
+    { id: "grp-info", label: "Informasi", icon: "info", items: ["ronda", "info", "inventaris", "galeri"] },
+    { id: "profil", label: "Profil Saya", icon: "profil", direct: "profil" },
+    { id: "grp-admin", label: "Menu Pengurus", icon: "pengurus", items: ["warga", "gang", "atur", "iklan", "pengurus"] }
   ];
   function renderTabs(cur) {
     var nav = $("#tabs");
@@ -961,11 +1085,14 @@
     renderPinned();
     if (cur === "keuangan") renderFinance();
     else if (cur === "warga") renderWarga();
+    else if (cur === "gang") renderWargaGang();
     else if (cur === "pengurus") renderPengurus();
     else if (cur === "laporan") renderLaporan();
     else if (cur === "program") renderProgram();
     else if (cur === "ronda") renderRonda();
     else if (cur === "inventaris") renderInventaris();
+    else if (cur === "galeri") renderGaleri();
+    else if (cur === "profil") renderProfil();
     else if (cur === "atur") renderAtur();
     else if (cur === "iklan") renderIklanAdmin();
     else if (cur === "info") { renderInfo(); renderInfoAds(); }
@@ -1235,10 +1362,10 @@
     }
 
     var footer = h("div", { class: "fb-actions" },
-      h("div", { class: "fb-act-left" }, likeBtn, waBtn),
+      h("div", { class: "fb-act-left" }, likeBtn, waBtn, commentToggleBtn("berita", b.id)),
       actRight);
 
-    var card = h("article", { class: "fb-post" + (editing ? " editing" : "") }, head, body, media, footer);
+    var card = h("article", { class: "fb-post" + (editing ? " editing" : "") }, head, body, media, footer, commentsThreadEl("berita", b.id));
     return h("li", { class: "fb-item" }, card);
   }
 
@@ -1496,10 +1623,298 @@
     return "Data warga belum bisa dimuat. " + (e && e.message ? "[" + (c ? c + ": " : "") + e.message + "]" : "Periksa koneksi internet.");
   }
 
+  function picGang() { return (state.role === "pic" && state.profile && state.profile.gang) ? canonGang(state.profile.gang) : ""; }
+  function isPicLocked() { return !!picGang(); }
+  function sameGang(a, b) { return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase(); }
+  state.iuran = [];
+  state.iuranLoaded = false;
+  state.iuranError = null;
+  state.iuranSaveErr = "";
+  state.iuranBulan = monthStart(jakartaToday()).slice(0, 7);
+  async function loadIuran() {
+    if (!sb || !state.signedIn) { state.iuran = []; state.iuranError = null; return; }
+    try {
+      var r = await sb.from("iuran_warga").select("*").eq("bulan", state.iuranBulan);
+      if (r.error) throw r.error;
+      state.iuran = Array.isArray(r.data) ? r.data : [];
+      state.iuranLoaded = true;
+      state.iuranError = null;
+    } catch (e) {
+      state.iuran = [];
+      state.iuranLoaded = true;
+      state.iuranError = e || {};
+    }
+    if (activeTab() === "gang") renderWargaGang();
+    if (activeTab() === "profil") renderProfil();
+  }
+  async function saveIuranWarga(w, st) {
+    if (!sb || !(state.admin || isPicLocked())) return;
+    if (isPicLocked() && (!sameGang(w.gang, picGang()) || st === "disetor_rt")) return;
+    state.iuranSaveErr = "";
+    try {
+      var row = {
+        bulan: state.iuranBulan,
+        warga_id: w.id,
+        gang: w.gang || picGang() || "-",
+        no_rumah: w.no_rumah || null,
+        nama_kepala: w.nama,
+        nominal: 65000,
+        status: st,
+        dicatat_oleh: state.label || state.email,
+        updated_at: new Date().toISOString()
+      };
+      var r = await sb.from("iuran_warga").upsert(row, { onConflict: "bulan,warga_id" }).select();
+      if (r.error) throw r.error;
+      state.iuran = state.iuran.filter(function (x) { return x.warga_id !== w.id; }).concat(r.data || [row]);
+      flashTemp("Status iuran " + w.nama + " tersimpan.", "ok");
+    } catch (e) {
+      var c = e && e.code;
+      state.iuranSaveErr = (c === "42P01" || c === "PGRST205")
+        ? "Tabel iuran_warga belum dibuat di Supabase. Jalankan file supabase-iuran-pic.sql di SQL Editor Supabase."
+        : errText(e, "Gagal menyimpan iuran. Pastikan supabase-iuran-pic.sql sudah dijalankan.");
+      flash(state.iuranSaveErr, "err");
+    }
+    if (activeTab() === "gang") renderWargaGang();
+    if (activeTab() === "profil") renderProfil();
+  }
+  state.wgGang = "";
+  state.wgQ = "";
+  state.wgRdKey = null;
+  state.wgRdJ = [];
+  state.wgRdA = [];
+  state.wgRdLoaded = false;
+  state.wgRdError = null;
+  var wgRondaSeq = 0;
+  function iuranForWarga(wId) {
+    return (state.iuran || []).filter(function (x) { return x.warga_id === wId; })[0] || null;
+  }
+  async function loadWargaGangRonda(ym) {
+    if (!sb || !canAturRonda()) return;
+    var key = (ym || state.iuranBulan) + "-01";
+    var my = ++wgRondaSeq;
+    state.wgRdLoaded = false;
+    state.wgRdError = null;
+    try {
+      var dates = [1, 2, 3, 4].map(function (k) { return sabtuKe(key, k); });
+      var a = await sb.from("ronda_jadwal").select("*").eq("bulan", key);
+      if (a.error) throw a.error;
+      var b = await sb.from("ronda_absen").select("*").gte("tanggal", dates[0]).lte("tanggal", dates[3]);
+      if (b.error) throw b.error;
+      if (my !== wgRondaSeq) return;
+      state.wgRdKey = key;
+      state.wgRdJ = a.data || [];
+      state.wgRdA = b.data || [];
+      state.wgRdLoaded = true;
+    } catch (e) {
+      if (my !== wgRondaSeq) return;
+      state.wgRdError = e || {};
+      state.wgRdLoaded = true;
+    }
+    if (activeTab() === "gang") renderWargaGang();
+  }
+  function renderWargaGang() {
+    var wrap = $("#wg-table"), err = $("#wg-err");
+    if (!wrap) return;
+    wrap.textContent = "";
+    if (!canAturRonda()) {
+      $("#wg-count").textContent = "";
+      $("#wg-stats").textContent = "";
+      wrap.append(h("p", { class: "empty" }, "Halaman ini hanya untuk pengurus RT / PIC Gang."));
+      return;
+    }
+    if ($("#wg-bulan") && $("#wg-bulan").value !== state.iuranBulan) $("#wg-bulan").value = state.iuranBulan;
+    var wantedKey = state.iuranBulan + "-01";
+    if (state.wgRdKey !== wantedKey && !state.wgRdError) {
+      loadWargaGangRonda(state.iuranBulan);
+    }
+    var lockG = picGang();
+    var gSel = $("#wg-gang");
+    if (gSel) {
+      var seenG = {};
+      state.warga.forEach(function (w) { var k = (w.gang || "").trim(); if (k && !seenG[k.toLowerCase()]) seenG[k.toLowerCase()] = k; });
+      var gangs = Object.keys(seenG).map(function (k) { return seenG[k]; }).sort(ncmp);
+      var prev = lockG || state.wgGang || "";
+      gSel.textContent = "";
+      if (!lockG) gSel.append(h("option", { value: "" }, "Semua gang"));
+      gangs.forEach(function (g) { gSel.append(h("option", { value: g }, g)); });
+      if (lockG && !gangs.some(function (g) { return sameGang(g, lockG); })) gSel.append(h("option", { value: lockG }, lockG));
+      gSel.value = lockG ? (gangs.filter(function (g) { return sameGang(g, lockG); })[0] || lockG) : (gangs.indexOf(prev) >= 0 ? prev : "");
+      gSel.disabled = !!lockG;
+    }
+    if (state.wError || state.wgRdError) {
+      err.textContent = state.wError ? wErrText(state.wError) : rondaErr(state.wgRdError);
+      err.hidden = false;
+    } else if (state.iuranError) {
+      var ic = state.iuranError.code;
+      err.textContent = (ic === "42P01" || ic === "PGRST205")
+        ? "Tabel iuran_warga belum dibuat di Supabase. Jalankan file supabase-iuran-pic.sql di SQL Editor Supabase agar status iuran tersimpan permanen."
+        : errText(state.iuranError, "Gagal memuat data iuran.");
+      err.hidden = false;
+    } else if (state.iuranSaveErr || state.rdSaveErr) {
+      err.textContent = state.iuranSaveErr || state.rdSaveErr;
+      err.hidden = false;
+    } else {
+      err.hidden = true;
+    }
+    $("#wg-sub").textContent = (lockG
+      ? "Khusus " + lockG + " · Atur status pembayaran iuran dan kehadiran ronda warga gang Anda."
+      : "Semua gang · Atur status pembayaran iuran dan kehadiran ronda warga per gang.") + " Perubahan langsung tersimpan otomatis.";
+    if (!state.wLoaded) {
+      $("#wg-count").textContent = "";
+      $("#wg-stats").textContent = "";
+      wrap.append(h("p", { class: "empty" }, "Memuat data warga..."));
+      return;
+    }
+    var selGang = lockG || (gSel ? gSel.value : state.wgGang) || "";
+    var q = (state.wgQ || "").trim().toLowerCase();
+    var list = state.warga.filter(function (w) {
+      if (!w.kepala_keluarga) return false;
+      if (selGang && !sameGang(w.gang, selGang)) return false;
+      if (q && (w.nama + " " + (w.no_rumah || "") + " " + (w.gang || "")).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) {
+      return ncmp(a.gang, b.gang) || ncmp(a.no_rumah, b.no_rumah) || ncmp(a.nama, b.nama);
+    });
+
+    var jMap = {}, aMap = {};
+    (state.wgRdJ || []).forEach(function (j) { jMap[j.warga_id] = j; });
+    (state.wgRdA || []).forEach(function (a) { aMap[a.tanggal + "|" + a.warga_id] = a; });
+
+    var belum = 0, diPic = 0, disetor = 0, rTotal = 0, rHadir = 0, rTidak = 0;
+    list.forEach(function (w) {
+      if (w.kepala_keluarga) {
+        var rec = iuranForWarga(w.id);
+        var st = rec ? rec.status : "belum";
+        if (st === "di_pic") diPic++;
+        else if (st === "disetor_rt") disetor++;
+        else belum++;
+      }
+      var rj = jMap[w.id];
+      if (rj) {
+        rTotal++;
+        var tgl = sabtuKe(wantedKey, rj.kelompok);
+        var ra = aMap[tgl + "|" + w.id];
+        if (ra && ra.status === "hadir") rHadir++;
+        else if (ra && ra.status === "tidak") rTidak++;
+      }
+    });
+    $("#wg-stats").textContent = "Iuran (" + monthLabel(wantedKey) + "): Belum bayar " + belum + " KK · Di PIC " + diPic + " KK · Disetor RT " + disetor + " KK   |   Ronda: " + rTotal + " terjadwal · Hadir " + rHadir + " · Tidak ronda " + rTidak;
+    var rBox = $("#wg-rekap"), rTbl = $("#wg-rekap-table");
+    if (rBox && rTbl) {
+      var byGang = {};
+      state.warga.forEach(function (w) {
+        if (!w.kepala_keluarga) return;
+        if (lockG && !sameGang(w.gang, lockG)) return;
+        var gName = (w.gang || "Tanpa Gang").trim() || "Tanpa Gang";
+        var gk = gName.toLowerCase();
+        if (!byGang[gk]) byGang[gk] = { gang: gName, total: 0, belum: 0, diPic: 0, disetor: 0 };
+        byGang[gk].total++;
+        var rec = iuranForWarga(w.id);
+        var st = rec ? rec.status : "belum";
+        if (st === "di_pic") byGang[gk].diPic++;
+        else if (st === "disetor_rt") byGang[gk].disetor++;
+        else byGang[gk].belum++;
+      });
+      var gRows = Object.keys(byGang).map(function (k) { return byGang[k]; }).sort(function (a, b) { return ncmp(a.gang, b.gang); });
+      rTbl.textContent = "";
+      if (!gRows.length) {
+        rBox.hidden = true;
+      } else {
+        rBox.hidden = false;
+        var tAll = 0, bAll = 0, pAll = 0, sAll = 0;
+        var rBody = h("tbody", {});
+        gRows.forEach(function (gr) {
+          tAll += gr.total; bAll += gr.belum; pAll += gr.diPic; sAll += gr.disetor;
+          var pct = gr.total ? Math.round(((gr.diPic + gr.disetor) / gr.total) * 100) : 0;
+          var tr = h("tr", { class: "wg-rekap-row" + (sameGang(selGang, gr.gang) ? " active" : ""), style: "cursor:pointer;", onclick: function () {
+            if (!lockG) {
+              state.wgGang = sameGang(state.wgGang, gr.gang) ? "" : gr.gang;
+              renderWargaGang();
+            }
+          } },
+            h("td", {}, h("strong", {}, gr.gang)),
+            h("td", {}, String(gr.total) + " KK"),
+            h("td", { class: "out" }, String(gr.belum)),
+            h("td", {}, String(gr.diPic)),
+            h("td", { class: "in" }, String(gr.disetor)),
+            h("td", {}, pct + "%"));
+          rBody.append(tr);
+        });
+        if (!lockG && gRows.length > 1) {
+          var pctAll = tAll ? Math.round(((pAll + sAll) / tAll) * 100) : 0;
+          rBody.append(h("tr", { class: "wg-rekap-total" },
+            h("td", {}, h("strong", {}, "Total Semua Gang")),
+            h("td", {}, h("strong", {}, tAll + " KK")),
+            h("td", { class: "out" }, h("strong", {}, String(bAll))),
+            h("td", {}, h("strong", {}, String(pAll))),
+            h("td", { class: "in" }, h("strong", {}, String(sAll))),
+            h("td", {}, h("strong", {}, pctAll + "%"))));
+        }
+        rTbl.append(h("table", { class: "wide" },
+          h("thead", {}, h("tr", {}, h("th", {}, "Gang"), h("th", {}, "Total KK"), h("th", {}, "Belum bayar"), h("th", {}, "Di PIC"), h("th", {}, "Disetor RT"), h("th", {}, "Lunas"))),
+          rBody));
+      }
+    }
+    $("#wg-count").textContent = list.length + " kepala keluarga";
+    if (!list.length) {
+      wrap.append(h("p", { class: "empty" }, "Tidak ada warga yang cocok dengan filter."));
+      return;
+    }
+    var thead = h("thead", {}, h("tr", {},
+      h("th", {}, "Nama"),
+      h("th", {}, "Gang / Rumah"),
+      h("th", {}, "Status Iuran"),
+      h("th", {}, "Kehadiran Ronda")));
+    var tbody = h("tbody", {});
+    list.forEach(function (w) {
+      var tr = h("tr", {});
+      tr.append(
+        h("td", {}, h("strong", {}, w.nama), h("div", { class: "sub2" }, w.kepala_keluarga ? "Kepala keluarga" : (w.hubungan_keluarga || "Anggota keluarga"))),
+        h("td", {}, w.gang || "-", h("div", { class: "sub2" }, w.no_rumah ? "No. " + w.no_rumah : "")));
+
+      if (w.kepala_keluarga) {
+        var rec = iuranForWarga(w.id);
+        var st = rec ? rec.status : "belum";
+        var isel = h("select", { "aria-label": "Status iuran " + w.nama, class: "rsel" },
+          h("option", { value: "belum" }, "Belum bayar"),
+          h("option", { value: "di_pic" }, "Di PIC"),
+          h("option", { value: "disetor_rt", disabled: !state.admin }, "Disetor RT"));
+        isel.value = st;
+        if (isPicLocked() && st === "disetor_rt") isel.disabled = true;
+        isel.addEventListener("change", function () { saveIuranWarga(w, isel.value); });
+        tr.append(h("td", {}, isel));
+      } else {
+        tr.append(h("td", {}, h("span", { class: "muted" }, "-")));
+      }
+
+      var rj = jMap[w.id];
+      if (!state.wgRdLoaded) {
+        tr.append(h("td", {}, h("span", { class: "muted" }, "Memuat...")));
+      } else if (!rj) {
+        tr.append(h("td", {}, h("span", { class: "muted" }, ikutRonda(w) ? "Belum dijadwalkan" : "Tidak ikut ronda")));
+      } else {
+        var tgl = sabtuKe(wantedKey, rj.kelompok);
+        var ra = aMap[tgl + "|" + w.id];
+        var rst = ra ? ra.status : "";
+        var rsel = h("select", { "aria-label": "Kehadiran ronda " + w.nama, class: "rsel st-" + (rst || "none") },
+          h("option", { value: "" }, "Belum dicatat"),
+          RSTAT.map(function (s) { return h("option", { value: s[0] }, s[1]); }));
+        rsel.value = rst;
+        if (state.rdSaving[tgl + "|" + w.id]) rsel.disabled = true;
+        var rowObj = { id: w.id, kelompok: rj.kelompok, tanggal: tgl, nama: w.nama, gang: w.gang, no_rumah: w.no_rumah, status: rst, catatan: ra ? (ra.catatan || "") : "" };
+        rsel.addEventListener("change", function () { saveAbsen(rowObj, rsel.value, rowObj.catatan); });
+        tr.append(h("td", {}, rsel, h("div", { class: "sub2" }, "Kel. " + rj.kelompok + " · " + longDate(tgl))));
+      }
+      tbody.append(tr);
+    });
+    wrap.append(h("table", { class: "wide" }, thead, tbody));
+  }
   function filtered() {
     var f = state.wf, q = f.q.trim().toLowerCase();
     var min = f.min === "" ? null : Number(f.min), max = f.max === "" ? null : Number(f.max);
+    var lockG = picGang();
     var list = state.warga.filter(function (w) {
+      if (lockG && !sameGang(w.gang, lockG)) return false;
       var a = ageOf(w.tanggal_lahir);
       if (q && (w.nama || "").toLowerCase().indexOf(q) < 0 && (w.no_telepon || "").indexOf(q) < 0 &&
           (w.no_kk || "").indexOf(q) < 0 && (w.no_ktp || "").indexOf(q) < 0) return false;
@@ -1557,10 +1972,18 @@
   }
   function renderWargaFilters() {
     var seen = {}, opts = [["", "Semua gang"]];
-    state.warga.forEach(function (w) { var k = (w.gang || "").toLowerCase(); if (k && !seen[k]) seen[k] = w.gang; });
+    var lockG = picGang();
+    var source = lockG ? state.warga.filter(function (w) { return sameGang(w.gang, lockG); }) : state.warga;
+    source.forEach(function (w) { var k = (w.gang || "").toLowerCase(); if (k && !seen[k]) seen[k] = w.gang; });
     var keys = Object.keys(seen).sort(ncmp);
     keys.forEach(function (k) { opts.push([k, seen[k]]); });
     setOptions($("#wf-gang"), opts, true);
+    if (lockG) {
+      $("#wf-gang").value = lockG.toLowerCase();
+      $("#wf-gang").disabled = true;
+    } else {
+      $("#wf-gang").disabled = false;
+    }
     var dl = $("#gang-list");
     dl.textContent = "";
     keys.forEach(function (k) { dl.append(h("option", { value: seen[k] })); });
@@ -1694,10 +2117,11 @@
       state.wRondaTouched = true;
       syncWajibDefault();
       $("#w-ronda").checked = ikutRonda(w);
-    } else if (state.role === "pic" && state.profile && state.profile.gang) {
-      // PIC biasanya menginput warga di gangnya sendiri.
-      $("#w-gang").value = canonGang(state.profile.gang);
+    } else if (isPicLocked()) {
+      // PIC hanya boleh menginput warga di gangnya sendiri.
+      $("#w-gang").value = picGang();
     }
+    $("#w-gang").readOnly = isPicLocked();
     $("#wPanel").hidden = false;
     renderWargaList();
     $("#wPanel").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2542,7 +2966,7 @@
         onclick: function (ev) { openPhoto({ foto_path: r.foto_path, judul: r.judul }, ev.currentTarget); }
       }, h("img", { src: proofUrl(r.foto_path), alt: "", loading: "lazy" })));
     }
-    card.append(body);
+    card.append(body, h("div", { class: "lap-cmt-wrap" }, h("div", { class: "rowact left" }, commentToggleBtn("laporan", r.id)), commentsThreadEl("laporan", r.id)));
     return h("li", { class: "post lap" }, card);
   }
   function renderLapChart() {
@@ -3066,7 +3490,344 @@
     $("#pr-pval").textContent = "0%";
   }
   function openPrForm(p) {
-    resetPrForm();
+    // ======================================================================
+  // KOMENTAR BERITA & PELAPORAN (khusus akun yang sudah masuk)
+  // ======================================================================
+  state.komentar = [];
+  state.cmtOpen = {};
+  state.cmtSaving = {};
+  var cmtSeq = 0;
+
+  async function loadKomentar() {
+    if (!sb) return;
+    var my = ++cmtSeq;
+    try {
+      var r = await sb.from("komentar").select("*").order("created_at", { ascending: true }).limit(1000);
+      if (r.error) throw r.error;
+      if (my !== cmtSeq) return;
+      state.komentar = r.data || [];
+    } catch (e) {
+      if (my !== cmtSeq) return;
+      state.komentar = [];
+    }
+    var cur = activeTab();
+    if (cur === "beranda") renderBerita();
+    else if (cur === "laporan") renderLaporan();
+  }
+  function commentsFor(type, id) {
+    return (state.komentar || []).filter(function (c) { return c.target_type === type && c.target_id === id; });
+  }
+  function commentToggleBtn(type, id) {
+    var k = type + ":" + id;
+    var cnt = commentsFor(type, id).length;
+    var ico = h("span", { class: "tico" });
+    ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    return h("button", {
+      type: "button",
+      class: type === "berita" ? "fb-act-btn" : "btn ghost small",
+      "aria-expanded": String(!!state.cmtOpen[k]),
+      onclick: function () {
+        state.cmtOpen[k] = !state.cmtOpen[k];
+        if (type === "berita") renderBerita();
+        else renderLaporan();
+      }
+    }, ico, h("span", {}, "Komentar" + (cnt ? " (" + cnt + ")" : "")));
+  }
+  async function saveKomentar(type, id, isi, inputEl) {
+    var k = type + ":" + id;
+    if (!sb || !state.signedIn || !state.user || state.cmtSaving[k]) return;
+    var txt = String(isi || "").trim();
+    if (!txt) return;
+    state.cmtSaving[k] = true;
+    try {
+      var authorName = (state.profile && state.profile.nama)
+        || (state.wargaProfile && state.wargaProfile.nama)
+        || (state.user.user_metadata && (state.user.user_metadata.full_name || state.user.user_metadata.name))
+        || (state.email ? state.email.split("@")[0] : "Warga");
+      var authorRole = state.role ? roleLabel(state.role) : "Warga";
+      var r = await sb.from("komentar").insert({
+        target_type: type,
+        target_id: id,
+        user_id: state.user.id,
+        author_name: authorName,
+        author_role: authorRole,
+        isi: txt.slice(0, 500)
+      }).select();
+      if (r.error) throw r.error;
+      if (r.data && r.data[0]) state.komentar.push(r.data[0]);
+      if (inputEl) inputEl.value = "";
+      state.cmtOpen[k] = true;
+    } catch (e) {
+      var c = e && e.code;
+      flash((c === "42P01" || c === "PGRST205")
+        ? "Tabel komentar belum dibuat. Jalankan supabase-komentar.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengirim komentar."), "err");
+    } finally {
+      delete state.cmtSaving[k];
+      if (type === "berita") renderBerita();
+      else renderLaporan();
+    }
+  }
+  async function deleteKomentar(c) {
+    if (!sb || !state.signedIn) return;
+    try {
+      var r = await sb.from("komentar").delete().eq("id", c.id);
+      if (r.error) throw r.error;
+      state.komentar = state.komentar.filter(function (x) { return x.id !== c.id; });
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus komentar."), "err");
+    }
+    if (c.target_type === "berita") renderBerita();
+    else renderLaporan();
+  }
+  function commentsThreadEl(type, id) {
+    var k = type + ":" + id;
+    if (!state.cmtOpen[k]) return null;
+    var list = commentsFor(type, id);
+    var box = h("div", { class: "cmt-box" });
+    if (!list.length) {
+      box.append(h("p", { class: "hint cmt-empty" }, "Belum ada komentar. Jadilah yang pertama menanggapi."));
+    } else {
+      var ul = h("ul", { class: "plain cmt-list" });
+      list.forEach(function (c) {
+        var canDel = state.admin || (state.user && c.user_id === state.user.id);
+        var dt = c.created_at ? dateLabel(isoDate(new Date(c.created_at))) : "";
+        ul.append(h("li", { class: "cmt-item" },
+          h("div", { class: "cmt-head" },
+            h("strong", {}, c.author_name || "Warga"),
+            c.author_role ? h("span", { class: "chip alt cmt-role" }, c.author_role) : null,
+            dt ? h("span", { class: "hint" }, dt) : null,
+            canDel ? h("button", { type: "button", class: "cmt-del", "aria-label": "Hapus komentar", onclick: function () { deleteKomentar(c); } }, "Hapus") : null),
+          h("p", { class: "cmt-body" }, c.isi)));
+      });
+      box.append(ul);
+    }
+    if (state.signedIn) {
+      var inp = h("input", { type: "text", maxlength: "500", placeholder: "Tulis komentar singkat...", "aria-label": "Tulis komentar" });
+      var btn = h("button", { type: "submit", class: "btn small" }, "Kirim");
+      if (state.cmtSaving[k]) { inp.disabled = true; btn.disabled = true; }
+      var form = h("form", { class: "cmt-form" }, inp, btn);
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        saveKomentar(type, id, inp.value, inp);
+      });
+      box.append(form);
+    } else {
+      box.append(h("p", { class: "hint cmt-login-hint" },
+        "Hanya warga yang sudah masuk yang dapat berkomentar. ",
+        h("button", { type: "button", class: "linkbtn", onclick: function () { openAuthModal("signin"); } }, "Masuk sekarang")));
+    }
+    return box;
+  }
+
+  // ======================================================================
+  // GALERI DOKUMENTASI KEGIATAN RT (foto terkompres ringan)
+  // ======================================================================
+  var GALERI_DIR = "galeri/";
+  state.galeri = [];
+  state.glLoaded = false;
+  state.glError = null;
+  state.glFilter = "";
+  state.glSaving = false;
+  state.glConfirmDel = null;
+  state.glPrepared = null;
+  var glSeq = 0;
+
+  async function loadGaleri() {
+    if (!sb) return;
+    var my = ++glSeq;
+    try {
+      var r = await sb.from("galeri_kegiatan").select("*").order("tanggal", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+      if (r.error) throw r.error;
+      if (my !== glSeq) return;
+      state.galeri = r.data || [];
+      state.glError = null;
+    } catch (e) {
+      if (my !== glSeq) return;
+      state.glError = e || {};
+    }
+    state.glLoaded = true;
+    if (activeTab() === "galeri") renderGaleri();
+  }
+  function resetGlForm() {
+    $("#glform").reset();
+    $("#gl-tgl").value = jakartaToday();
+    $("#gl-preview").hidden = true;
+    $("#gl-preview").removeAttribute("src");
+    $("#gl-comp-info").textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB agar hemat kuota & penyimpanan.";
+    $("#gl-msg").textContent = "";
+    state.glPrepared = null;
+  }
+  function openGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = false;
+    $("#gl-kegiatan").focus();
+  }
+  function closeGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = true;
+  }
+  async function onGlFileChange(ev) {
+    var file = ev.target.files && ev.target.files[0];
+    var info = $("#gl-comp-info"), prev = $("#gl-preview");
+    state.glPrepared = null;
+    if (!file) { prev.hidden = true; info.textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB."; return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) {
+      $("#gl-msg").textContent = "Gunakan foto JPG, PNG, atau WebP.";
+      prev.hidden = true;
+      return;
+    }
+    $("#gl-msg").textContent = "";
+    info.textContent = "Mengompres foto (" + Math.round(file.size / 1024) + " KB)...";
+    try {
+      var prep = await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      state.glPrepared = prep;
+      var url = URL.createObjectURL(prep.blob);
+      prev.src = url;
+      prev.hidden = false;
+      info.textContent = "Siap diunggah: " + Math.round(prep.blob.size / 1024) + " KB (dikompres dari " + Math.round(file.size / 1024) + " KB)";
+    } catch (e) {
+      info.textContent = errText(e, "Gagal mengompres foto.");
+      prev.hidden = true;
+    }
+  }
+  async function onGaleriSubmit(ev) {
+    ev.preventDefault();
+    if (!sb || !state.staff || state.glSaving) return;
+    var keg = $("#gl-kegiatan").value.trim();
+    var tgl = $("#gl-tgl").value;
+    var ket = $("#gl-ket").value.trim();
+    var file = $("#gl-foto").files && $("#gl-foto").files[0];
+    var msg = $("#gl-msg");
+    if (!keg) { msg.textContent = "Nama kegiatan wajib diisi."; $("#gl-kegiatan").focus(); return; }
+    if (!tgl) { msg.textContent = "Tanggal kegiatan wajib diisi."; $("#gl-tgl").focus(); return; }
+    if (!file) { msg.textContent = "Pilih foto terlebih dahulu."; $("#gl-foto").focus(); return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) { msg.textContent = "Format foto harus JPG, PNG, atau WebP."; return; }
+    state.glSaving = true;
+    var btn = $("#gl-submit");
+    btn.disabled = true; btn.textContent = "Mengunggah...";
+    msg.textContent = "";
+    var uploadedPath = null;
+    try {
+      var prep = state.glPrepared || await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      uploadedPath = GALERI_DIR + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)) + "." + TYPE_EXT[prep.type];
+      var up = await sb.storage.from(BUCKET).upload(uploadedPath, prep.blob, { contentType: prep.type, cacheControl: "31536000", upsert: false });
+      if (up.error) throw up.error;
+      var r = await sb.from("galeri_kegiatan").insert({
+        kegiatan: keg,
+        tanggal: tgl,
+        keterangan: ket || null,
+        foto_path: uploadedPath,
+        dibuat_oleh: state.label || state.email
+      }).select();
+      if (r.error) throw r.error;
+      closeGlForm();
+      flashTemp("Foto kegiatan ditambahkan ke galeri.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      if (uploadedPath) { try { await sb.storage.from(BUCKET).remove([uploadedPath]); } catch (_) {} }
+      var c = e && e.code;
+      msg.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Tabel galeri_kegiatan belum dibuat. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengunggah foto galeri.");
+    } finally {
+      state.glSaving = false;
+      btn.disabled = false; btn.textContent = "Simpan foto";
+    }
+  }
+  async function deleteGaleri(g) {
+    if (!sb || !state.staff) return;
+    try {
+      var r = await sb.from("galeri_kegiatan").delete().eq("id", g.id);
+      if (r.error) throw r.error;
+      if (g.foto_path) { try { await sb.storage.from(BUCKET).remove([g.foto_path]); } catch (_) {} }
+      state.glConfirmDel = null;
+      flashTemp("Foto galeri dihapus.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus foto."), "err");
+    }
+  }
+  function renderGaleri() {
+    $("#btn-gladd").hidden = !state.staff;
+    if (!state.staff && !$("#gl-panel").hidden) closeGlForm();
+    var err = $("#gl-err"), listEl = $("#gl-list");
+    listEl.textContent = "";
+    if (state.glError) {
+      var c = state.glError.code;
+      err.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Fitur galeri belum diaktifkan. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(state.glError, "Gagal memuat galeri kegiatan.");
+      err.hidden = false;
+      return;
+    }
+    err.hidden = true;
+    if (!state.glLoaded) {
+      listEl.append(h("p", { class: "empty card" }, "Memuat galeri kegiatan..."));
+      return;
+    }
+    var seenKeg = {};
+    state.galeri.forEach(function (g) { if (g.kegiatan) seenKeg[g.kegiatan] = true; });
+    var kegList = Object.keys(seenKeg);
+    var dl = $("#gl-keg-list");
+    if (dl) { dl.textContent = ""; kegList.forEach(function (k) { dl.append(h("option", { value: k })); }); }
+    var fSel = $("#gl-filter");
+    if (fSel) {
+      var curF = state.glFilter || "";
+      fSel.textContent = "";
+      fSel.append(h("option", { value: "" }, "Semua kegiatan"));
+      kegList.forEach(function (k) { fSel.append(h("option", { value: k }, k)); });
+      fSel.value = seenKeg[curF] ? curF : "";
+    }
+    var items = state.galeri.filter(function (g) { return !state.glFilter || g.kegiatan === state.glFilter; });
+    if (!items.length) {
+      listEl.append(h("p", { class: "empty card" }, "Belum ada foto kegiatan yang diunggah."));
+      return;
+    }
+    var groups = [], gMap = {};
+    items.forEach(function (g) {
+      var key = g.kegiatan + "|" + g.tanggal;
+      if (!gMap[key]) { gMap[key] = { kegiatan: g.kegiatan, tanggal: g.tanggal, items: [] }; groups.push(gMap[key]); }
+      gMap[key].items.push(g);
+    });
+    groups.forEach(function (grp) {
+      var grid = h("div", { class: "gl-grid" });
+      grp.items.forEach(function (g) {
+        var card = h("figure", { class: "gl-card" },
+          h("button", {
+            type: "button", class: "gl-thumb", "aria-label": "Perbesar foto: " + (g.keterangan || g.kegiatan),
+            onclick: function (ev) { openPhoto({ foto_path: g.foto_path, judul: g.kegiatan + (g.keterangan ? " — " + g.keterangan : "") }, ev.currentTarget); }
+          }, h("img", { src: proofUrl(g.foto_path), alt: g.keterangan || g.kegiatan, loading: "lazy" })),
+          g.keterangan ? h("figcaption", { class: "gl-cap" }, g.keterangan) : null);
+        if (state.staff) {
+          var act = h("div", { class: "gl-act" });
+          if (state.glConfirmDel === g.id) {
+            act.append(
+              h("button", { type: "button", class: "btn danger small", onclick: function () { deleteGaleri(g); } }, "Ya, hapus"),
+              h("button", { type: "button", class: "btn ghost small", onclick: function () { state.glConfirmDel = null; renderGaleri(); } }, "Batal"));
+          } else {
+            act.append(h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.glConfirmDel = g.id; renderGaleri(); } }, "Hapus"));
+          }
+          card.append(act);
+        }
+        grid.append(card);
+      });
+      listEl.append(h("section", { class: "panel gl-group" },
+        h("header", { class: "gl-head" },
+          h("div", {}, h("h3", {}, grp.kegiatan), h("span", { class: "hint" }, dateLabel(grp.tanggal) + " · " + grp.items.length + " foto"))),
+        grid));
+    });
+  }
+
+  $("#btn-gladd").addEventListener("click", openGlForm);
+  $("#gl-cancel").addEventListener("click", closeGlForm);
+  $("#gl-foto").addEventListener("change", onGlFileChange);
+  $("#glform").addEventListener("submit", onGaleriSubmit);
+  $("#gl-filter").addEventListener("change", function (e) { state.glFilter = e.target.value; renderGaleri(); });
+
+  resetPrForm();
     $("#pr-msg").textContent = "";
     state.prConfirmDel = null;
     if (p) {
@@ -3114,7 +3875,344 @@
       if (r.error) throw r.error;
       if (!r.data || !r.data.length) throw { code: "42501" };
       var wasEdit = !!ed;
-      resetPrForm();
+      // ======================================================================
+  // KOMENTAR BERITA & PELAPORAN (khusus akun yang sudah masuk)
+  // ======================================================================
+  state.komentar = [];
+  state.cmtOpen = {};
+  state.cmtSaving = {};
+  var cmtSeq = 0;
+
+  async function loadKomentar() {
+    if (!sb) return;
+    var my = ++cmtSeq;
+    try {
+      var r = await sb.from("komentar").select("*").order("created_at", { ascending: true }).limit(1000);
+      if (r.error) throw r.error;
+      if (my !== cmtSeq) return;
+      state.komentar = r.data || [];
+    } catch (e) {
+      if (my !== cmtSeq) return;
+      state.komentar = [];
+    }
+    var cur = activeTab();
+    if (cur === "beranda") renderBerita();
+    else if (cur === "laporan") renderLaporan();
+  }
+  function commentsFor(type, id) {
+    return (state.komentar || []).filter(function (c) { return c.target_type === type && c.target_id === id; });
+  }
+  function commentToggleBtn(type, id) {
+    var k = type + ":" + id;
+    var cnt = commentsFor(type, id).length;
+    var ico = h("span", { class: "tico" });
+    ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    return h("button", {
+      type: "button",
+      class: type === "berita" ? "fb-act-btn" : "btn ghost small",
+      "aria-expanded": String(!!state.cmtOpen[k]),
+      onclick: function () {
+        state.cmtOpen[k] = !state.cmtOpen[k];
+        if (type === "berita") renderBerita();
+        else renderLaporan();
+      }
+    }, ico, h("span", {}, "Komentar" + (cnt ? " (" + cnt + ")" : "")));
+  }
+  async function saveKomentar(type, id, isi, inputEl) {
+    var k = type + ":" + id;
+    if (!sb || !state.signedIn || !state.user || state.cmtSaving[k]) return;
+    var txt = String(isi || "").trim();
+    if (!txt) return;
+    state.cmtSaving[k] = true;
+    try {
+      var authorName = (state.profile && state.profile.nama)
+        || (state.wargaProfile && state.wargaProfile.nama)
+        || (state.user.user_metadata && (state.user.user_metadata.full_name || state.user.user_metadata.name))
+        || (state.email ? state.email.split("@")[0] : "Warga");
+      var authorRole = state.role ? roleLabel(state.role) : "Warga";
+      var r = await sb.from("komentar").insert({
+        target_type: type,
+        target_id: id,
+        user_id: state.user.id,
+        author_name: authorName,
+        author_role: authorRole,
+        isi: txt.slice(0, 500)
+      }).select();
+      if (r.error) throw r.error;
+      if (r.data && r.data[0]) state.komentar.push(r.data[0]);
+      if (inputEl) inputEl.value = "";
+      state.cmtOpen[k] = true;
+    } catch (e) {
+      var c = e && e.code;
+      flash((c === "42P01" || c === "PGRST205")
+        ? "Tabel komentar belum dibuat. Jalankan supabase-komentar.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengirim komentar."), "err");
+    } finally {
+      delete state.cmtSaving[k];
+      if (type === "berita") renderBerita();
+      else renderLaporan();
+    }
+  }
+  async function deleteKomentar(c) {
+    if (!sb || !state.signedIn) return;
+    try {
+      var r = await sb.from("komentar").delete().eq("id", c.id);
+      if (r.error) throw r.error;
+      state.komentar = state.komentar.filter(function (x) { return x.id !== c.id; });
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus komentar."), "err");
+    }
+    if (c.target_type === "berita") renderBerita();
+    else renderLaporan();
+  }
+  function commentsThreadEl(type, id) {
+    var k = type + ":" + id;
+    if (!state.cmtOpen[k]) return null;
+    var list = commentsFor(type, id);
+    var box = h("div", { class: "cmt-box" });
+    if (!list.length) {
+      box.append(h("p", { class: "hint cmt-empty" }, "Belum ada komentar. Jadilah yang pertama menanggapi."));
+    } else {
+      var ul = h("ul", { class: "plain cmt-list" });
+      list.forEach(function (c) {
+        var canDel = state.admin || (state.user && c.user_id === state.user.id);
+        var dt = c.created_at ? dateLabel(isoDate(new Date(c.created_at))) : "";
+        ul.append(h("li", { class: "cmt-item" },
+          h("div", { class: "cmt-head" },
+            h("strong", {}, c.author_name || "Warga"),
+            c.author_role ? h("span", { class: "chip alt cmt-role" }, c.author_role) : null,
+            dt ? h("span", { class: "hint" }, dt) : null,
+            canDel ? h("button", { type: "button", class: "cmt-del", "aria-label": "Hapus komentar", onclick: function () { deleteKomentar(c); } }, "Hapus") : null),
+          h("p", { class: "cmt-body" }, c.isi)));
+      });
+      box.append(ul);
+    }
+    if (state.signedIn) {
+      var inp = h("input", { type: "text", maxlength: "500", placeholder: "Tulis komentar singkat...", "aria-label": "Tulis komentar" });
+      var btn = h("button", { type: "submit", class: "btn small" }, "Kirim");
+      if (state.cmtSaving[k]) { inp.disabled = true; btn.disabled = true; }
+      var form = h("form", { class: "cmt-form" }, inp, btn);
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        saveKomentar(type, id, inp.value, inp);
+      });
+      box.append(form);
+    } else {
+      box.append(h("p", { class: "hint cmt-login-hint" },
+        "Hanya warga yang sudah masuk yang dapat berkomentar. ",
+        h("button", { type: "button", class: "linkbtn", onclick: function () { openAuthModal("signin"); } }, "Masuk sekarang")));
+    }
+    return box;
+  }
+
+  // ======================================================================
+  // GALERI DOKUMENTASI KEGIATAN RT (foto terkompres ringan)
+  // ======================================================================
+  var GALERI_DIR = "galeri/";
+  state.galeri = [];
+  state.glLoaded = false;
+  state.glError = null;
+  state.glFilter = "";
+  state.glSaving = false;
+  state.glConfirmDel = null;
+  state.glPrepared = null;
+  var glSeq = 0;
+
+  async function loadGaleri() {
+    if (!sb) return;
+    var my = ++glSeq;
+    try {
+      var r = await sb.from("galeri_kegiatan").select("*").order("tanggal", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+      if (r.error) throw r.error;
+      if (my !== glSeq) return;
+      state.galeri = r.data || [];
+      state.glError = null;
+    } catch (e) {
+      if (my !== glSeq) return;
+      state.glError = e || {};
+    }
+    state.glLoaded = true;
+    if (activeTab() === "galeri") renderGaleri();
+  }
+  function resetGlForm() {
+    $("#glform").reset();
+    $("#gl-tgl").value = jakartaToday();
+    $("#gl-preview").hidden = true;
+    $("#gl-preview").removeAttribute("src");
+    $("#gl-comp-info").textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB agar hemat kuota & penyimpanan.";
+    $("#gl-msg").textContent = "";
+    state.glPrepared = null;
+  }
+  function openGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = false;
+    $("#gl-kegiatan").focus();
+  }
+  function closeGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = true;
+  }
+  async function onGlFileChange(ev) {
+    var file = ev.target.files && ev.target.files[0];
+    var info = $("#gl-comp-info"), prev = $("#gl-preview");
+    state.glPrepared = null;
+    if (!file) { prev.hidden = true; info.textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB."; return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) {
+      $("#gl-msg").textContent = "Gunakan foto JPG, PNG, atau WebP.";
+      prev.hidden = true;
+      return;
+    }
+    $("#gl-msg").textContent = "";
+    info.textContent = "Mengompres foto (" + Math.round(file.size / 1024) + " KB)...";
+    try {
+      var prep = await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      state.glPrepared = prep;
+      var url = URL.createObjectURL(prep.blob);
+      prev.src = url;
+      prev.hidden = false;
+      info.textContent = "Siap diunggah: " + Math.round(prep.blob.size / 1024) + " KB (dikompres dari " + Math.round(file.size / 1024) + " KB)";
+    } catch (e) {
+      info.textContent = errText(e, "Gagal mengompres foto.");
+      prev.hidden = true;
+    }
+  }
+  async function onGaleriSubmit(ev) {
+    ev.preventDefault();
+    if (!sb || !state.staff || state.glSaving) return;
+    var keg = $("#gl-kegiatan").value.trim();
+    var tgl = $("#gl-tgl").value;
+    var ket = $("#gl-ket").value.trim();
+    var file = $("#gl-foto").files && $("#gl-foto").files[0];
+    var msg = $("#gl-msg");
+    if (!keg) { msg.textContent = "Nama kegiatan wajib diisi."; $("#gl-kegiatan").focus(); return; }
+    if (!tgl) { msg.textContent = "Tanggal kegiatan wajib diisi."; $("#gl-tgl").focus(); return; }
+    if (!file) { msg.textContent = "Pilih foto terlebih dahulu."; $("#gl-foto").focus(); return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) { msg.textContent = "Format foto harus JPG, PNG, atau WebP."; return; }
+    state.glSaving = true;
+    var btn = $("#gl-submit");
+    btn.disabled = true; btn.textContent = "Mengunggah...";
+    msg.textContent = "";
+    var uploadedPath = null;
+    try {
+      var prep = state.glPrepared || await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      uploadedPath = GALERI_DIR + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)) + "." + TYPE_EXT[prep.type];
+      var up = await sb.storage.from(BUCKET).upload(uploadedPath, prep.blob, { contentType: prep.type, cacheControl: "31536000", upsert: false });
+      if (up.error) throw up.error;
+      var r = await sb.from("galeri_kegiatan").insert({
+        kegiatan: keg,
+        tanggal: tgl,
+        keterangan: ket || null,
+        foto_path: uploadedPath,
+        dibuat_oleh: state.label || state.email
+      }).select();
+      if (r.error) throw r.error;
+      closeGlForm();
+      flashTemp("Foto kegiatan ditambahkan ke galeri.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      if (uploadedPath) { try { await sb.storage.from(BUCKET).remove([uploadedPath]); } catch (_) {} }
+      var c = e && e.code;
+      msg.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Tabel galeri_kegiatan belum dibuat. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengunggah foto galeri.");
+    } finally {
+      state.glSaving = false;
+      btn.disabled = false; btn.textContent = "Simpan foto";
+    }
+  }
+  async function deleteGaleri(g) {
+    if (!sb || !state.staff) return;
+    try {
+      var r = await sb.from("galeri_kegiatan").delete().eq("id", g.id);
+      if (r.error) throw r.error;
+      if (g.foto_path) { try { await sb.storage.from(BUCKET).remove([g.foto_path]); } catch (_) {} }
+      state.glConfirmDel = null;
+      flashTemp("Foto galeri dihapus.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus foto."), "err");
+    }
+  }
+  function renderGaleri() {
+    $("#btn-gladd").hidden = !state.staff;
+    if (!state.staff && !$("#gl-panel").hidden) closeGlForm();
+    var err = $("#gl-err"), listEl = $("#gl-list");
+    listEl.textContent = "";
+    if (state.glError) {
+      var c = state.glError.code;
+      err.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Fitur galeri belum diaktifkan. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(state.glError, "Gagal memuat galeri kegiatan.");
+      err.hidden = false;
+      return;
+    }
+    err.hidden = true;
+    if (!state.glLoaded) {
+      listEl.append(h("p", { class: "empty card" }, "Memuat galeri kegiatan..."));
+      return;
+    }
+    var seenKeg = {};
+    state.galeri.forEach(function (g) { if (g.kegiatan) seenKeg[g.kegiatan] = true; });
+    var kegList = Object.keys(seenKeg);
+    var dl = $("#gl-keg-list");
+    if (dl) { dl.textContent = ""; kegList.forEach(function (k) { dl.append(h("option", { value: k })); }); }
+    var fSel = $("#gl-filter");
+    if (fSel) {
+      var curF = state.glFilter || "";
+      fSel.textContent = "";
+      fSel.append(h("option", { value: "" }, "Semua kegiatan"));
+      kegList.forEach(function (k) { fSel.append(h("option", { value: k }, k)); });
+      fSel.value = seenKeg[curF] ? curF : "";
+    }
+    var items = state.galeri.filter(function (g) { return !state.glFilter || g.kegiatan === state.glFilter; });
+    if (!items.length) {
+      listEl.append(h("p", { class: "empty card" }, "Belum ada foto kegiatan yang diunggah."));
+      return;
+    }
+    var groups = [], gMap = {};
+    items.forEach(function (g) {
+      var key = g.kegiatan + "|" + g.tanggal;
+      if (!gMap[key]) { gMap[key] = { kegiatan: g.kegiatan, tanggal: g.tanggal, items: [] }; groups.push(gMap[key]); }
+      gMap[key].items.push(g);
+    });
+    groups.forEach(function (grp) {
+      var grid = h("div", { class: "gl-grid" });
+      grp.items.forEach(function (g) {
+        var card = h("figure", { class: "gl-card" },
+          h("button", {
+            type: "button", class: "gl-thumb", "aria-label": "Perbesar foto: " + (g.keterangan || g.kegiatan),
+            onclick: function (ev) { openPhoto({ foto_path: g.foto_path, judul: g.kegiatan + (g.keterangan ? " — " + g.keterangan : "") }, ev.currentTarget); }
+          }, h("img", { src: proofUrl(g.foto_path), alt: g.keterangan || g.kegiatan, loading: "lazy" })),
+          g.keterangan ? h("figcaption", { class: "gl-cap" }, g.keterangan) : null);
+        if (state.staff) {
+          var act = h("div", { class: "gl-act" });
+          if (state.glConfirmDel === g.id) {
+            act.append(
+              h("button", { type: "button", class: "btn danger small", onclick: function () { deleteGaleri(g); } }, "Ya, hapus"),
+              h("button", { type: "button", class: "btn ghost small", onclick: function () { state.glConfirmDel = null; renderGaleri(); } }, "Batal"));
+          } else {
+            act.append(h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.glConfirmDel = g.id; renderGaleri(); } }, "Hapus"));
+          }
+          card.append(act);
+        }
+        grid.append(card);
+      });
+      listEl.append(h("section", { class: "panel gl-group" },
+        h("header", { class: "gl-head" },
+          h("div", {}, h("h3", {}, grp.kegiatan), h("span", { class: "hint" }, dateLabel(grp.tanggal) + " · " + grp.items.length + " foto"))),
+        grid));
+    });
+  }
+
+  $("#btn-gladd").addEventListener("click", openGlForm);
+  $("#gl-cancel").addEventListener("click", closeGlForm);
+  $("#gl-foto").addEventListener("change", onGlFileChange);
+  $("#glform").addEventListener("submit", onGaleriSubmit);
+  $("#gl-filter").addEventListener("change", function (e) { state.glFilter = e.target.value; renderGaleri(); });
+
+  resetPrForm();
       $("#prPanel").hidden = true;
       flashTemp(wasEdit ? "Perubahan program tersimpan." : "Program ditambahkan.", "ok");
       await loadProgram();
@@ -3496,7 +4594,7 @@
     });
   }
 
-  function loadTahap3() { loadPengumuman(); loadKontak(); loadLaporan(); loadRonda(); loadIklan(); loadProgram(); loadInventaris(); loadPinjam(); }
+  function loadTahap3() { loadPengumuman(); loadKontak(); loadLaporan(); loadRonda(); loadIklan(); loadProgram(); loadInventaris(); loadPinjam(); loadKomentar(); loadGaleri(); }
   function tahap3Idle() {
     return $("#aPanel").hidden && $("#kPanel").hidden && $("#lPanel").hidden && $("#prPanel").hidden && $("#ivPanel").hidden && $("#pjPanel").hidden && !state.invSaving && !state.pjSaving && !state.lSending && !state.pSaving && !state.kSaving && !state.prSaving && !state.lManage;
   }
@@ -3749,7 +4847,7 @@
       var ab = {}; state.rdA.forEach(function (x) { ab[x.tanggal + "|" + x.warga_id] = x; });
       return state.rdJ.map(function (j) {
         var w = byId[j.warga_id], tgl = sabtuKe(key, j.kelompok), x = ab[tgl + "|" + j.warga_id];
-        return { id: j.warga_id, kelompok: j.kelompok, tanggal: tgl, nama: pName(w), no_rumah: w ? w.no_rumah : "",
+        return { id: j.warga_id, kelompok: j.kelompok, tanggal: tgl, nama: pName(w), gang: w ? w.gang : "", no_rumah: w ? w.no_rumah : "",
           status: x ? x.status : "", catatan: x ? (x.catatan || "") : "" };
       });
     }
@@ -3771,6 +4869,8 @@
       if (res.error) throw res.error;
       state.rdA = state.rdA.filter(function (x) { return !(x.tanggal === row.tanggal && x.warga_id === row.id); });
       if (status) state.rdA.push({ tanggal: row.tanggal, warga_id: row.id, status: status, catatan: catatan || null });
+      state.wgRdA = state.wgRdA.filter(function (x) { return !(x.tanggal === row.tanggal && x.warga_id === row.id); });
+      if (status) state.wgRdA.push({ tanggal: row.tanggal, warga_id: row.id, status: status, catatan: catatan || null });
       state.rdSaveErr = "";
     } catch (e) {
       console.error("Gagal menyimpan kehadiran:", e);
@@ -3815,7 +4915,7 @@
       list.forEach(function (r) {
         var li = h("li", { class: "rrow" },
           h("div", { class: "rwho" }, h("strong", {}, r.nama), h("span", { class: "sub2" }, r.no_rumah ? "No. " + r.no_rumah : "")));
-        if (canAturRonda() && r.id) {
+        if (canAturRonda() && r.id && (!isPicLocked() || sameGang(r.gang, picGang()))) {
           var sel = h("select", { "aria-label": "Status " + r.nama, class: "rsel st-" + (r.status || "none") },
             h("option", { value: "" }, "Belum dicatat"),
             RSTAT.map(function (s) { return h("option", { value: s[0] }, s[1]); }));
@@ -3839,7 +4939,10 @@
   }
 
   // ---------- tab Atur Ronda ----------
-  function pEligible() { return state.warga.filter(ikutRonda); }
+  function pEligible() {
+    var lockG = picGang();
+    return state.warga.filter(function (w) { return ikutRonda(w) && (!lockG || sameGang(w.gang, lockG)); });
+  }
   function pCopy(o) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
   function pDirty() {
     var a = state.pSaved, b = state.pDraft, k;
@@ -3901,8 +5004,16 @@
     if (state.pSaving || !pDirty()) return;
     state.pSaving = true; state.pMsg = ""; renderAtur();
     var key = state.pKey, up = [], del = [];
-    Object.keys(state.pDraft).forEach(function (id) { if (state.pSaved[id] !== state.pDraft[id]) up.push({ bulan: key, warga_id: id, kelompok: state.pDraft[id] }); });
-    Object.keys(state.pSaved).forEach(function (id) { if (!state.pDraft[id]) del.push(id); });
+    var allowedIds = {};
+    pEligible().forEach(function (w) { allowedIds[w.id] = true; });
+    Object.keys(state.pDraft).forEach(function (id) {
+      if (isPicLocked() && !allowedIds[id]) return;
+      if (state.pSaved[id] !== state.pDraft[id]) up.push({ bulan: key, warga_id: id, kelompok: state.pDraft[id] });
+    });
+    Object.keys(state.pSaved).forEach(function (id) {
+      if (isPicLocked() && !allowedIds[id]) return;
+      if (!state.pDraft[id]) del.push(id);
+    });
     try {
       if (up.length) { var a = await sb.from("ronda_jadwal").upsert(up, { onConflict: "bulan,warga_id" }); if (a.error) throw a.error; }
       if (del.length) { var b = await sb.from("ronda_jadwal").delete().eq("bulan", key).in("warga_id", del); if (b.error) throw b.error; }
@@ -4387,8 +5498,12 @@
   $("#proof-x").addEventListener("click", closeProof);
   $("#proof").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeProof(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#proof").hidden) closeProof(); });
-  function closeLogin() { $("#loginPanel").hidden = true; $("#login-msg").textContent = ""; }
-  $("#btn-login").addEventListener("click", function () { $("#login-msg").textContent = ""; $("#loginPanel").hidden = false; $("#l-email").focus(); });
+  function closeLogin() { $("#loginPanel").hidden = true; $("#login-msg").textContent = ""; $("#reg-msg").textContent = ""; }
+  $("#btn-login").addEventListener("click", function () { switchAuthTab("in"); $("#loginPanel").hidden = false; $("#l-email").focus(); });
+  $("#auth-tab-in").addEventListener("click", function () { switchAuthTab("in"); $("#l-email").focus(); });
+  $("#auth-tab-up").addEventListener("click", function () { switchAuthTab("up"); $("#reg-nama").focus(); });
+  $("#signupForm").addEventListener("submit", onSignup);
+  $("#reg-kk4").addEventListener("input", function (e) { e.target.value = digits(e.target.value).slice(0, 4); });
   $("#login-cancel").addEventListener("click", closeLogin);
   $("#loginPanel").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeLogin(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#loginPanel").hidden) closeLogin(); });
@@ -4446,6 +5561,16 @@
     renderAgeChips(); renderWargaList();
   });
   $("#w-more").addEventListener("click", function () { state.wLimit += 100; renderWargaList(); });
+  $("#wg-bulan").addEventListener("change", function (e) {
+    if (e.target.value) {
+      state.iuranBulan = e.target.value;
+      state.wgRdKey = null;
+      loadIuran();
+      loadWargaGangRonda(state.iuranBulan);
+    }
+  });
+  $("#wg-gang").addEventListener("change", function (e) { state.wgGang = e.target.value; renderWargaGang(); });
+  $("#wg-q").addEventListener("input", function (e) { state.wgQ = e.target.value; renderWargaGang(); });
   $("#btn-wpdf").addEventListener("click", exportWargaPdf);
   $("#btn-wcsv").addEventListener("click", exportWargaCsv);
 
@@ -4856,6 +5981,267 @@
     setInterval(loadPrayerTimes, 6 * 60 * 60 * 1000);
   }
 
+  // ---------- halaman profil saya (warga & pengurus) ----------
+  function mask4(s) {
+    var d = digits(s);
+    return d.length >= 4 ? "••••" + d.slice(-4) : "";
+  }
+  function resolveMyFamily() {
+    if (state.keluarga && state.keluarga.length) return state.keluarga;
+    if (!state.staff || !state.warga || !state.warga.length) return [];
+    var cw = state.wargaAkun || {}, pr = state.profile || {};
+    var targetKk = cw.no_kk || "";
+    var anchor = null;
+    if (targetKk) {
+      anchor = state.warga.filter(function (w) { return w.no_kk === targetKk; })[0];
+    }
+    if (!anchor && pr.nama) {
+      var nm = pr.nama.trim().toLowerCase();
+      anchor = state.warga.filter(function (w) { return String(w.nama || "").trim().toLowerCase() === nm; })[0];
+    }
+    if (!anchor) return [];
+    var list = anchor.no_kk
+      ? state.warga.filter(function (w) { return w.no_kk === anchor.no_kk; })
+      : state.warga.filter(function (w) { return anchor.gang && anchor.no_rumah && w.gang === anchor.gang && w.no_rumah === anchor.no_rumah; });
+    return list.slice().sort(function (a, b) {
+      var ka = a.kepala_keluarga ? 0 : 1, kb = b.kepala_keluarga ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return (a.tanggal_lahir || "9999-99-99").localeCompare(b.tanggal_lahir || "9999-99-99") || ncmp(a.nama, b.nama);
+    }).map(function (w) {
+      return Object.assign({}, w, { no_kk_mask: mask4(w.no_kk), no_ktp_mask: mask4(w.no_ktp) });
+    });
+  }
+  function familyRoleLabel(w, idx, all) {
+    if (w.kepala_keluarga) return "Kepala Keluarga / Suami";
+    var spouseIdx = -1;
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].kepala_keluarga && all[i].jenis_kelamin === "P" && (ageOf(all[i].tanggal_lahir) == null || ageOf(all[i].tanggal_lahir) >= 17)) {
+        spouseIdx = i; break;
+      }
+    }
+    if (idx === spouseIdx) return "Istri";
+    var childNo = 0;
+    for (var j = 0; j <= idx; j++) {
+      if (!all[j].kepala_keluarga && j !== spouseIdx) childNo++;
+    }
+    return "Anak " + Math.max(1, childNo);
+  }
+  function renderProfil() {
+    var card = $("#prof-card"), vp = $("#prof-verif-panel"), kp = $("#prof-keluarga-panel"), rpEl = $("#prof-ronda-panel"), ap = $("#prof-admin-verif"), actEl = $("#prof-aktivitas-panel");
+    if (!card) return;
+    card.textContent = "";
+    if (!state.signedIn) {
+      vp.hidden = true; kp.hidden = true; rpEl.hidden = true; ap.hidden = true;
+      if (actEl) actEl.hidden = true;
+      return;
+    }
+    var pr = state.profile || {}, cw = state.wargaAkun || {};
+    var fam = resolveMyFamily();
+    var firstW = fam[0] || {};
+    var gangVal = firstW.gang || cw.gang || pr.gang || "";
+    var rumahVal = firstW.no_rumah || cw.no_rumah || "";
+    var kkVal = firstW.no_kk_mask || (cw.kk_last4 ? "••••" + cw.kk_last4 : "");
+    var avSrc = state.staff ? (pengurusIcon(state.role, pr.gang || gangVal) || "logo.png") : (gangIcon(gangVal) || "logo.png");
+    var dispName = (state.staff ? pr.nama : cw.nama_kepala) || firstW.nama || state.label || state.email;
+    var stChip = state.staff
+      ? h("span", { class: "chip alt" }, state.label)
+      : h("span", { class: "chip" + (cw.status === "terverifikasi" ? " ok" : "") },
+          cw.status === "terverifikasi" ? "Warga Terverifikasi" : cw.status === "ditolak" ? "Ditolak" : "Menunggu Verifikasi");
+
+    card.append(
+      h("div", { class: "prof-head" },
+        h("img", { src: avSrc, alt: "", class: "prof-av" }),
+        h("div", { class: "prof-info" },
+          h("div", { class: "prof-name-row" },
+            h("span", { class: "prof-name" }, dispName),
+            stChip),
+          h("div", { class: "prof-meta-row" },
+            h("span", {}, "No. Rumah: ", h("strong", {}, rumahVal || "-")),
+            h("span", {}, "Gang: ", h("strong", {}, gangVal || "-")),
+            h("span", {}, "No. KK: ", h("strong", {}, kkVal || "-"))),
+          h("span", { class: "hint" }, state.email))));
+
+    vp.hidden = fam.length > 0;
+    if (!vp.hidden && (cw.nama_kepala || pr.nama) && !$("#pv-nama").value) {
+      $("#pv-nama").value = cw.nama_kepala || pr.nama || "";
+      $("#pv-gang").value = cw.gang || pr.gang || "";
+      $("#pv-rumah").value = cw.no_rumah || "";
+      $("#pv-kk4").value = cw.kk_last4 || "";
+    }
+
+    kp.hidden = !fam.length;
+    if (!kp.hidden) {
+      $("#pk-sub").textContent = "No. KK " + (kkVal || "-") + " · " + fam.length + " anggota keluarga";
+      var pkList = $("#pk-list");
+      pkList.textContent = "";
+      fam.forEach(function (w, idx) {
+        var age = ageOf(w.tanggal_lahir);
+        var famRole = familyRoleLabel(w, idx, fam);
+        pkList.append(h("div", { class: "prof-mem" + (w.kepala_keluarga ? " head" : "") },
+          h("div", { class: "prof-mem-top" },
+            h("span", { class: "prof-mem-name" }, w.nama),
+            h("span", { class: "chip" + (w.kepala_keluarga ? " alt" : "") }, famRole)),
+          h("span", { class: "hint" }, (age != null ? age + " th · " : "") + (w.jenis_kelamin === "L" ? "Laki-laki" : w.jenis_kelamin === "P" ? "Perempuan" : "")),
+          w.no_ktp_mask ? h("span", { class: "hint" }, "NIK: " + w.no_ktp_mask) : null,
+          h("div", { class: "chips" },
+            w.status_mukim ? h("span", { class: "chip" }, w.status_mukim === "mukim" ? "Mukim" : "Tidak mukim") : null,
+            w.status_rumah ? h("span", { class: "chip" }, w.status_rumah === "sendiri" ? "Milik sendiri" : "Kontrak") : null)));
+      });
+    }
+
+    // Status Iuran Bulan Ini untuk keluarga warga
+    var piPanel = $("#prof-iuran-panel");
+    if (piPanel) {
+      var headW = fam.filter(function (w) { return w.kepala_keluarga; })[0] || fam[0];
+      piPanel.hidden = !headW;
+      if (!piPanel.hidden) {
+        var piList = $("#pi-list");
+        piList.textContent = "";
+        var irec = iuranForWarga(headW.id);
+        var ist = irec ? irec.status : "belum";
+        var lblSt = ist === "disetor_rt" ? "Sudah disetor ke Bendahara RT"
+          : ist === "di_pic" ? "Sudah diterima PIC Gang"
+          : "Belum bayar bulan ini";
+        var clsSt = ist === "disetor_rt" ? "kembali" : ist === "di_pic" ? "dipinjam" : "";
+        piList.append(h("div", { class: "pjcard " + clsSt },
+          h("div", { class: "pjtop" },
+            h("span", { class: "pjtitle" }, "Iuran " + monthLabel(state.iuranBulan + "-01")),
+            h("span", { class: "pjbadge " + clsSt }, lblSt)),
+          irec && irec.dicatat_oleh
+            ? h("p", { class: "hint" }, "Diperbarui oleh " + irec.dicatat_oleh + (irec.updated_at ? " · " + dateLabel(isoDate(new Date(irec.updated_at))) : ""))
+            : h("p", { class: "hint" }, "Pembayaran iuran dilakukan melalui PIC Gang Anda.")));
+      }
+    }
+
+    // Jadwal ronda keluarga bulan ini
+    var famNames = {};
+    fam.forEach(function (w) { famNames[String(w.nama || "").trim().toLowerCase()] = true; });
+    if (dispName) famNames[String(dispName).trim().toLowerCase()] = true;
+    var myRonda = rondaRows().filter(function (r) { return famNames[String(r.nama || "").trim().toLowerCase()]; });
+    rpEl.hidden = !fam.length && !myRonda.length;
+    if (!rpEl.hidden) {
+      var rl = $("#prn-list");
+      rl.textContent = "";
+      if (!myRonda.length) {
+        rl.append(h("p", { class: "hint" }, "Tidak ada anggota keluarga yang terjadwal ronda bulan ini."));
+      } else {
+        myRonda.forEach(function (r) {
+          rl.append(h("div", { class: "kal-ev ronda", style: "margin-bottom:8px;" },
+            h("strong", {}, r.nama + " — Kelompok " + r.kelompok),
+            h("span", { class: "kal-ev-sub" }, longDate(r.tanggal) + (r.status ? " · Status: " + r.status : ""))));
+        });
+      }
+    }
+
+    // Aktivitas Pribadi (Peminjaman, Berita, Like & Polling)
+    if (actEl) {
+      actEl.hidden = false;
+      var paList = $("#pa-list");
+      paList.textContent = "";
+      var myLoans = (state.pinjam || []).filter(function (p) {
+        return famNames[String(p.peminjam_nama || "").trim().toLowerCase()];
+      });
+      var myPosts = state.staff ? (state.berita || []).filter(function (b) {
+        return b.oleh_email && b.oleh_email === String(state.email || "").toLowerCase();
+      }) : [];
+      var likeCnt = Object.keys(state.bLiked || {}).filter(function (k) { return state.bLiked[k]; }).length;
+      var voteCnt = Object.keys(state.pMyVote || {}).length;
+
+      myLoans.slice(0, 5).forEach(function (p) {
+        paList.append(h("div", { class: "kal-ev prog" },
+          h("strong", {}, "Pinjam Inventaris: " + p.barang_nama + " (" + p.jumlah + ")"),
+          h("span", { class: "kal-ev-sub" }, "Status: " + (p.status === "kembali" ? "Dikembalikan" : "Sedang dipinjam") + " · " + dateLabel(p.tanggal_pinjam))));
+      });
+      myPosts.slice(0, 5).forEach(function (b) {
+        paList.append(h("div", { class: "kal-ev acara" },
+          h("strong", {}, "Posting Berita: " + parseBeritaTag(b.judul).title),
+          h("span", { class: "kal-ev-sub" }, longDate(b.tanggal))));
+      });
+      paList.append(h("div", { class: "kal-ev" },
+        h("strong", {}, "Interaksi di Portal"),
+        h("span", { class: "kal-ev-sub" }, likeCnt + " berita disukai · " + voteCnt + " polling pengumuman diikuti")));
+    }
+
+    // Panel persetujuan akun warga baru untuk Pengurus / PIC
+    var pend = state.pendingWarga || [];
+    ap.hidden = !(state.staff && pend.length);
+    if (!ap.hidden) {
+      var pl = $("#pav-list");
+      pl.textContent = "";
+      pend.forEach(function (a) {
+        pl.append(h("div", { class: "pjcard dipinjam", style: "margin-bottom:10px;" },
+          h("div", { class: "pjtop" },
+            h("span", { class: "pjtitle" }, a.nama_kepala),
+            h("span", { class: "pjbadge dipinjam" }, "Menunggu")),
+          h("div", { class: "pjmeta" },
+            h("div", {}, h("span", {}, "Email: "), h("strong", {}, a.email)),
+            h("div", {}, h("span", {}, "Alamat: "), h("strong", {}, [a.gang, a.no_rumah].filter(Boolean).join(" "))),
+            h("div", {}, h("span", {}, "4 digit akhir KK: "), h("strong", {}, a.kk_last4 || "-"))),
+          h("div", { class: "rowact left" },
+            h("button", { type: "button", class: "btn small", onclick: function () { approveWargaAkun(a, true); } }, "Setujui sebagai warga"),
+            h("button", { type: "button", class: "btn danger ghost small", onclick: function () { approveWargaAkun(a, false); } }, "Tolak"))));
+      });
+    }
+  }
+  async function onVerifyWargaSubmit(ev) {
+    ev.preventDefault();
+    if (!sb || !state.signedIn) return;
+    var msg = $("#pv-msg");
+    var nama = $("#pv-nama").value.trim().replace(/\s+/g, " ");
+    var gang = $("#pv-gang").value.trim().replace(/\s+/g, " ");
+    var rumah = $("#pv-rumah").value.trim().replace(/\s+/g, " ");
+    var kk4 = digits($("#pv-kk4").value);
+    if (nama.length < 3) { msg.textContent = "Isi nama lengkap Kepala Keluarga."; return; }
+    if (!gang || !rumah) { msg.textContent = "Isi gang dan nomor rumah."; return; }
+    if (kk4.length !== 4) { msg.textContent = "Isi tepat 4 digit terakhir No. KK."; return; }
+    var btn = $("#pv-submit");
+    btn.disabled = true; btn.textContent = "Memeriksa..."; msg.textContent = "";
+    try {
+      var res = await sb.rpc("daftar_verifikasi_warga", {
+        p_nama_kepala: nama, p_gang: gang, p_no_rumah: rumah, p_kk_last4: kk4
+      });
+      if (res.error) throw res.error;
+      var s = await sb.auth.getSession();
+      if (s && s.data && s.data.session) await loadWargaAkun(s.data.session);
+      applyAuthUi();
+      renderProfil();
+      msg.textContent = res.data && res.data.status === "terverifikasi"
+        ? "Berhasil terverifikasi! Data keluarga Anda kini tampil di bawah."
+        : "Data belum cocok otomatis; permintaan dikirim ke pengurus/PIC untuk disetujui.";
+    } catch (e) {
+      msg.textContent = "Gagal memverifikasi. Pastikan supabase-akun-warga.sql sudah dijalankan.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Verifikasi Data Saya";
+    }
+  }
+  async function approveWargaAkun(a, ok) {
+    if (!sb || !state.staff) return;
+    try {
+      var match = ok ? (state.warga || []).filter(function (w) {
+        return w.kepala_keluarga && w.nama.toLowerCase() === String(a.nama_kepala || "").toLowerCase();
+      })[0] : null;
+      var patch = { status: ok ? "terverifikasi" : "ditolak", updated_at: new Date().toISOString() };
+      if (match && match.no_kk) patch.no_kk = match.no_kk;
+      var r = await sb.from("akun_warga").update(patch).eq("user_id", a.user_id);
+      if (r.error) throw r.error;
+      flashTemp(ok ? "Akun warga disetujui." : "Akun warga ditolak.", "ok");
+      await loadPendingWargaAkun();
+    } catch (e) { flash("Gagal memperbarui status akun warga.", "err"); }
+  }
+
+  $("#pvform").addEventListener("submit", onVerifyWargaSubmit);
+  $("#pv-kk4").addEventListener("input", function (e) { e.target.value = digits(e.target.value).slice(0, 4); });
+  $("#btn-pk-update").addEventListener("click", function () {
+    goTab("laporan");
+    openLForm();
+    setPick("l-jenis", "pengajuan");
+    syncLFormMode();
+    $("#l-judul").value = "Pembaruan Data KK (" + ((state.wargaAkun && state.wargaAkun.nama_kepala) || state.email) + ")";
+    $("#l-lokasi").value = state.wargaAkun ? [state.wargaAkun.gang, state.wargaAkun.no_rumah].filter(Boolean).join(" ") : "";
+    $("#l-isi").focus();
+  });
+
   // ---------- mulai ----------
   resetForm(false);
   resetGForm();
@@ -4865,6 +6251,343 @@
   resetKForm();
   resetLForm();
   resetIForm();
+  // ======================================================================
+  // KOMENTAR BERITA & PELAPORAN (khusus akun yang sudah masuk)
+  // ======================================================================
+  state.komentar = [];
+  state.cmtOpen = {};
+  state.cmtSaving = {};
+  var cmtSeq = 0;
+
+  async function loadKomentar() {
+    if (!sb) return;
+    var my = ++cmtSeq;
+    try {
+      var r = await sb.from("komentar").select("*").order("created_at", { ascending: true }).limit(1000);
+      if (r.error) throw r.error;
+      if (my !== cmtSeq) return;
+      state.komentar = r.data || [];
+    } catch (e) {
+      if (my !== cmtSeq) return;
+      state.komentar = [];
+    }
+    var cur = activeTab();
+    if (cur === "beranda") renderBerita();
+    else if (cur === "laporan") renderLaporan();
+  }
+  function commentsFor(type, id) {
+    return (state.komentar || []).filter(function (c) { return c.target_type === type && c.target_id === id; });
+  }
+  function commentToggleBtn(type, id) {
+    var k = type + ":" + id;
+    var cnt = commentsFor(type, id).length;
+    var ico = h("span", { class: "tico" });
+    ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    return h("button", {
+      type: "button",
+      class: type === "berita" ? "fb-act-btn" : "btn ghost small",
+      "aria-expanded": String(!!state.cmtOpen[k]),
+      onclick: function () {
+        state.cmtOpen[k] = !state.cmtOpen[k];
+        if (type === "berita") renderBerita();
+        else renderLaporan();
+      }
+    }, ico, h("span", {}, "Komentar" + (cnt ? " (" + cnt + ")" : "")));
+  }
+  async function saveKomentar(type, id, isi, inputEl) {
+    var k = type + ":" + id;
+    if (!sb || !state.signedIn || !state.user || state.cmtSaving[k]) return;
+    var txt = String(isi || "").trim();
+    if (!txt) return;
+    state.cmtSaving[k] = true;
+    try {
+      var authorName = (state.profile && state.profile.nama)
+        || (state.wargaProfile && state.wargaProfile.nama)
+        || (state.user.user_metadata && (state.user.user_metadata.full_name || state.user.user_metadata.name))
+        || (state.email ? state.email.split("@")[0] : "Warga");
+      var authorRole = state.role ? roleLabel(state.role) : "Warga";
+      var r = await sb.from("komentar").insert({
+        target_type: type,
+        target_id: id,
+        user_id: state.user.id,
+        author_name: authorName,
+        author_role: authorRole,
+        isi: txt.slice(0, 500)
+      }).select();
+      if (r.error) throw r.error;
+      if (r.data && r.data[0]) state.komentar.push(r.data[0]);
+      if (inputEl) inputEl.value = "";
+      state.cmtOpen[k] = true;
+    } catch (e) {
+      var c = e && e.code;
+      flash((c === "42P01" || c === "PGRST205")
+        ? "Tabel komentar belum dibuat. Jalankan supabase-komentar.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengirim komentar."), "err");
+    } finally {
+      delete state.cmtSaving[k];
+      if (type === "berita") renderBerita();
+      else renderLaporan();
+    }
+  }
+  async function deleteKomentar(c) {
+    if (!sb || !state.signedIn) return;
+    try {
+      var r = await sb.from("komentar").delete().eq("id", c.id);
+      if (r.error) throw r.error;
+      state.komentar = state.komentar.filter(function (x) { return x.id !== c.id; });
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus komentar."), "err");
+    }
+    if (c.target_type === "berita") renderBerita();
+    else renderLaporan();
+  }
+  function commentsThreadEl(type, id) {
+    var k = type + ":" + id;
+    if (!state.cmtOpen[k]) return null;
+    var list = commentsFor(type, id);
+    var box = h("div", { class: "cmt-box" });
+    if (!list.length) {
+      box.append(h("p", { class: "hint cmt-empty" }, "Belum ada komentar. Jadilah yang pertama menanggapi."));
+    } else {
+      var ul = h("ul", { class: "plain cmt-list" });
+      list.forEach(function (c) {
+        var canDel = state.admin || (state.user && c.user_id === state.user.id);
+        var dt = c.created_at ? dateLabel(isoDate(new Date(c.created_at))) : "";
+        ul.append(h("li", { class: "cmt-item" },
+          h("div", { class: "cmt-head" },
+            h("strong", {}, c.author_name || "Warga"),
+            c.author_role ? h("span", { class: "chip alt cmt-role" }, c.author_role) : null,
+            dt ? h("span", { class: "hint" }, dt) : null,
+            canDel ? h("button", { type: "button", class: "cmt-del", "aria-label": "Hapus komentar", onclick: function () { deleteKomentar(c); } }, "Hapus") : null),
+          h("p", { class: "cmt-body" }, c.isi)));
+      });
+      box.append(ul);
+    }
+    if (state.signedIn) {
+      var inp = h("input", { type: "text", maxlength: "500", placeholder: "Tulis komentar singkat...", "aria-label": "Tulis komentar" });
+      var btn = h("button", { type: "submit", class: "btn small" }, "Kirim");
+      if (state.cmtSaving[k]) { inp.disabled = true; btn.disabled = true; }
+      var form = h("form", { class: "cmt-form" }, inp, btn);
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        saveKomentar(type, id, inp.value, inp);
+      });
+      box.append(form);
+    } else {
+      box.append(h("p", { class: "hint cmt-login-hint" },
+        "Hanya warga yang sudah masuk yang dapat berkomentar. ",
+        h("button", { type: "button", class: "linkbtn", onclick: function () { openAuthModal("signin"); } }, "Masuk sekarang")));
+    }
+    return box;
+  }
+
+  // ======================================================================
+  // GALERI DOKUMENTASI KEGIATAN RT (foto terkompres ringan)
+  // ======================================================================
+  var GALERI_DIR = "galeri/";
+  state.galeri = [];
+  state.glLoaded = false;
+  state.glError = null;
+  state.glFilter = "";
+  state.glSaving = false;
+  state.glConfirmDel = null;
+  state.glPrepared = null;
+  var glSeq = 0;
+
+  async function loadGaleri() {
+    if (!sb) return;
+    var my = ++glSeq;
+    try {
+      var r = await sb.from("galeri_kegiatan").select("*").order("tanggal", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+      if (r.error) throw r.error;
+      if (my !== glSeq) return;
+      state.galeri = r.data || [];
+      state.glError = null;
+    } catch (e) {
+      if (my !== glSeq) return;
+      state.glError = e || {};
+    }
+    state.glLoaded = true;
+    if (activeTab() === "galeri") renderGaleri();
+  }
+  function resetGlForm() {
+    $("#glform").reset();
+    $("#gl-tgl").value = jakartaToday();
+    $("#gl-preview").hidden = true;
+    $("#gl-preview").removeAttribute("src");
+    $("#gl-comp-info").textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB agar hemat kuota & penyimpanan.";
+    $("#gl-msg").textContent = "";
+    state.glPrepared = null;
+  }
+  function openGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = false;
+    $("#gl-kegiatan").focus();
+  }
+  function closeGlForm() {
+    resetGlForm();
+    $("#gl-panel").hidden = true;
+  }
+  async function onGlFileChange(ev) {
+    var file = ev.target.files && ev.target.files[0];
+    var info = $("#gl-comp-info"), prev = $("#gl-preview");
+    state.glPrepared = null;
+    if (!file) { prev.hidden = true; info.textContent = "Maksimal resolusi 1024px, target ukuran di bawah 220 KB."; return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) {
+      $("#gl-msg").textContent = "Gunakan foto JPG, PNG, atau WebP.";
+      prev.hidden = true;
+      return;
+    }
+    $("#gl-msg").textContent = "";
+    info.textContent = "Mengompres foto (" + Math.round(file.size / 1024) + " KB)...";
+    try {
+      var prep = await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      state.glPrepared = prep;
+      var url = URL.createObjectURL(prep.blob);
+      prev.src = url;
+      prev.hidden = false;
+      info.textContent = "Siap diunggah: " + Math.round(prep.blob.size / 1024) + " KB (dikompres dari " + Math.round(file.size / 1024) + " KB)";
+    } catch (e) {
+      info.textContent = errText(e, "Gagal mengompres foto.");
+      prev.hidden = true;
+    }
+  }
+  async function onGaleriSubmit(ev) {
+    ev.preventDefault();
+    if (!sb || !state.staff || state.glSaving) return;
+    var keg = $("#gl-kegiatan").value.trim();
+    var tgl = $("#gl-tgl").value;
+    var ket = $("#gl-ket").value.trim();
+    var file = $("#gl-foto").files && $("#gl-foto").files[0];
+    var msg = $("#gl-msg");
+    if (!keg) { msg.textContent = "Nama kegiatan wajib diisi."; $("#gl-kegiatan").focus(); return; }
+    if (!tgl) { msg.textContent = "Tanggal kegiatan wajib diisi."; $("#gl-tgl").focus(); return; }
+    if (!file) { msg.textContent = "Pilih foto terlebih dahulu."; $("#gl-foto").focus(); return; }
+    var type = fileType(file);
+    if (!type || type.indexOf("image/") !== 0) { msg.textContent = "Format foto harus JPG, PNG, atau WebP."; return; }
+    state.glSaving = true;
+    var btn = $("#gl-submit");
+    btn.disabled = true; btn.textContent = "Mengunggah...";
+    msg.textContent = "";
+    var uploadedPath = null;
+    try {
+      var prep = state.glPrepared || await prepareFile(file, type, { max: 1024, targetBytes: 220 * 1024 });
+      uploadedPath = GALERI_DIR + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)) + "." + TYPE_EXT[prep.type];
+      var up = await sb.storage.from(BUCKET).upload(uploadedPath, prep.blob, { contentType: prep.type, cacheControl: "31536000", upsert: false });
+      if (up.error) throw up.error;
+      var r = await sb.from("galeri_kegiatan").insert({
+        kegiatan: keg,
+        tanggal: tgl,
+        keterangan: ket || null,
+        foto_path: uploadedPath,
+        dibuat_oleh: state.label || state.email
+      }).select();
+      if (r.error) throw r.error;
+      closeGlForm();
+      flashTemp("Foto kegiatan ditambahkan ke galeri.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      if (uploadedPath) { try { await sb.storage.from(BUCKET).remove([uploadedPath]); } catch (_) {} }
+      var c = e && e.code;
+      msg.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Tabel galeri_kegiatan belum dibuat. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(e, "Gagal mengunggah foto galeri.");
+    } finally {
+      state.glSaving = false;
+      btn.disabled = false; btn.textContent = "Simpan foto";
+    }
+  }
+  async function deleteGaleri(g) {
+    if (!sb || !state.staff) return;
+    try {
+      var r = await sb.from("galeri_kegiatan").delete().eq("id", g.id);
+      if (r.error) throw r.error;
+      if (g.foto_path) { try { await sb.storage.from(BUCKET).remove([g.foto_path]); } catch (_) {} }
+      state.glConfirmDel = null;
+      flashTemp("Foto galeri dihapus.", "ok");
+      await loadGaleri();
+    } catch (e) {
+      flash(errText(e, "Gagal menghapus foto."), "err");
+    }
+  }
+  function renderGaleri() {
+    $("#btn-gladd").hidden = !state.staff;
+    if (!state.staff && !$("#gl-panel").hidden) closeGlForm();
+    var err = $("#gl-err"), listEl = $("#gl-list");
+    listEl.textContent = "";
+    if (state.glError) {
+      var c = state.glError.code;
+      err.textContent = (c === "42P01" || c === "PGRST205")
+        ? "Fitur galeri belum diaktifkan. Jalankan supabase-galeri.sql di SQL Editor Supabase."
+        : errText(state.glError, "Gagal memuat galeri kegiatan.");
+      err.hidden = false;
+      return;
+    }
+    err.hidden = true;
+    if (!state.glLoaded) {
+      listEl.append(h("p", { class: "empty card" }, "Memuat galeri kegiatan..."));
+      return;
+    }
+    var seenKeg = {};
+    state.galeri.forEach(function (g) { if (g.kegiatan) seenKeg[g.kegiatan] = true; });
+    var kegList = Object.keys(seenKeg);
+    var dl = $("#gl-keg-list");
+    if (dl) { dl.textContent = ""; kegList.forEach(function (k) { dl.append(h("option", { value: k })); }); }
+    var fSel = $("#gl-filter");
+    if (fSel) {
+      var curF = state.glFilter || "";
+      fSel.textContent = "";
+      fSel.append(h("option", { value: "" }, "Semua kegiatan"));
+      kegList.forEach(function (k) { fSel.append(h("option", { value: k }, k)); });
+      fSel.value = seenKeg[curF] ? curF : "";
+    }
+    var items = state.galeri.filter(function (g) { return !state.glFilter || g.kegiatan === state.glFilter; });
+    if (!items.length) {
+      listEl.append(h("p", { class: "empty card" }, "Belum ada foto kegiatan yang diunggah."));
+      return;
+    }
+    var groups = [], gMap = {};
+    items.forEach(function (g) {
+      var key = g.kegiatan + "|" + g.tanggal;
+      if (!gMap[key]) { gMap[key] = { kegiatan: g.kegiatan, tanggal: g.tanggal, items: [] }; groups.push(gMap[key]); }
+      gMap[key].items.push(g);
+    });
+    groups.forEach(function (grp) {
+      var grid = h("div", { class: "gl-grid" });
+      grp.items.forEach(function (g) {
+        var card = h("figure", { class: "gl-card" },
+          h("button", {
+            type: "button", class: "gl-thumb", "aria-label": "Perbesar foto: " + (g.keterangan || g.kegiatan),
+            onclick: function (ev) { openPhoto({ foto_path: g.foto_path, judul: g.kegiatan + (g.keterangan ? " — " + g.keterangan : "") }, ev.currentTarget); }
+          }, h("img", { src: proofUrl(g.foto_path), alt: g.keterangan || g.kegiatan, loading: "lazy" })),
+          g.keterangan ? h("figcaption", { class: "gl-cap" }, g.keterangan) : null);
+        if (state.staff) {
+          var act = h("div", { class: "gl-act" });
+          if (state.glConfirmDel === g.id) {
+            act.append(
+              h("button", { type: "button", class: "btn danger small", onclick: function () { deleteGaleri(g); } }, "Ya, hapus"),
+              h("button", { type: "button", class: "btn ghost small", onclick: function () { state.glConfirmDel = null; renderGaleri(); } }, "Batal"));
+          } else {
+            act.append(h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.glConfirmDel = g.id; renderGaleri(); } }, "Hapus"));
+          }
+          card.append(act);
+        }
+        grid.append(card);
+      });
+      listEl.append(h("section", { class: "panel gl-group" },
+        h("header", { class: "gl-head" },
+          h("div", {}, h("h3", {}, grp.kegiatan), h("span", { class: "hint" }, dateLabel(grp.tanggal) + " · " + grp.items.length + " foto"))),
+        grid));
+    });
+  }
+
+  $("#btn-gladd").addEventListener("click", openGlForm);
+  $("#gl-cancel").addEventListener("click", closeGlForm);
+  $("#gl-foto").addEventListener("change", onGlFileChange);
+  $("#glform").addEventListener("submit", onGaleriSubmit);
+  $("#gl-filter").addEventListener("change", function (e) { state.glFilter = e.target.value; renderGaleri(); });
+
   resetPrForm();
   resetIvForm();
   renderAll();

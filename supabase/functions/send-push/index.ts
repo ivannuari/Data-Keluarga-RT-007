@@ -74,12 +74,13 @@ function buildMessage(table: string, record: Record<string, unknown>) {
     };
   }
   if (table === "pengumuman") {
+    const isPenting = String(record.tipe || "").toLowerCase() === "penting";
     return {
       onlyAdmin: false,
-      channelId: "umum",
-      title: "Pengumuman RT Baru",
+      channelId: isPenting ? "darurat" : "umum",
+      title: isPenting ? "PENGUMUMAN PENTING RT 007" : "Pengumuman RT Baru",
       body: String(record.judul || record.isi || "Ada pengumuman baru."),
-      data: { tab: "info", type: "pengumuman", id: String(record.id || "") },
+      data: { tab: "beranda", type: "pengumuman", id: String(record.id || "") },
     };
   }
   if (table === "berita") {
@@ -103,6 +104,72 @@ Deno.serve(async (req) => {
 
   try {
     const payload = await req.json();
+    const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+    if (payload.mode === "ronda_h1") {
+      // Hitung tanggal besok di zona waktu WIB (UTC+7)
+      const nowWib = new Date(Date.now() + 7 * 3600 * 1000);
+      const tmr = new Date(nowWib.getTime() + 24 * 3600 * 1000);
+      const isSat = tmr.getUTCDay() === 6;
+      if (!isSat && !payload.force) {
+        return new Response(JSON.stringify({ skipped: true, reason: "Besok bukan hari Sabtu" }), { status: 200 });
+      }
+      const y = tmr.getUTCFullYear();
+      const m = String(tmr.getUTCMonth() + 1).padStart(2, "0");
+      const d = tmr.getUTCDate();
+      const bulan = `${y}-${m}-01`;
+      const kelompok = Math.min(4, Math.max(1, Math.ceil(d / 7)));
+      const { data: jadwal, error: jErr } = await sb
+        .from("ronda_jadwal")
+        .select("warga_id")
+        .eq("bulan", bulan)
+        .eq("kelompok", kelompok);
+      if (jErr) throw jErr;
+      const ids = (jadwal || []).map((x) => x.warga_id).filter(Boolean);
+      if (!ids.length) {
+        return new Response(JSON.stringify({ skipped: true, reason: "Belum ada jadwal ronda besok" }), { status: 200 });
+      }
+      const { data: wargaRows } = await sb.from("warga").select("id, nama").in("id", ids);
+      const names = (wargaRows || []).map((w) => String(w.nama || "").trim()).filter(Boolean);
+      const { data: tokens, error: tErr } = await sb.from("device_tokens").select("token, user_id");
+      if (tErr) throw tErr;
+      if (!tokens || !tokens.length) {
+        return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
+      }
+      const accessToken = await getAccessToken();
+      const endpoint = `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`;
+      const title = `Pengingat Ronda Besok Malam (Kelompok ${kelompok})`;
+      const preview = names.slice(0, 5).join(", ") + (names.length > 5 ? ` +${names.length - 5} lainnya` : "");
+      const body = preview ? `Petugas ronda: ${preview}` : "Cek jadwal ronda Anda di Portal RT 007.";
+      let sent = 0;
+      const staleTokens: string[] = [];
+      await Promise.all(tokens.map(async ({ token }) => {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: {
+              token,
+              notification: { title, body },
+              data: { tab: "ronda", type: "ronda" },
+              android: { priority: "HIGH", notification: { channel_id: "umum", sound: "default" } },
+            },
+          }),
+        });
+        if (res.ok) sent++;
+        else {
+          const err = await res.json().catch(() => ({}));
+          const details = JSON.stringify(err);
+          if (err?.error?.status === "NOT_FOUND" || details.includes("UNREGISTERED") || details.includes("INVALID_ARGUMENT")) staleTokens.push(token);
+        }
+      }));
+      if (staleTokens.length) await sb.from("device_tokens").delete().in("token", staleTokens);
+      return new Response(JSON.stringify({ sent, kelompok, warga: names.length, removed: staleTokens.length }), {
+        headers: { "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
+
     const table = String(payload.table || "");
     const type = String(payload.type || "");
     const record = (payload.record || {}) as Record<string, unknown>;
@@ -111,7 +178,6 @@ Deno.serve(async (req) => {
     const msg = buildMessage(table, record);
     if (!msg) return new Response(JSON.stringify({ skipped: true }), { status: 200 });
 
-    const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     let query = sb.from("device_tokens").select("token");
     if (msg.onlyAdmin) query = query.eq("is_admin", true);
     const { data: rows, error } = await query;
