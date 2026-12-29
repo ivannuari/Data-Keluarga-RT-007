@@ -1302,6 +1302,40 @@ a.btn.adwa { color: #fff; }
   line-height: 1.45;
 }
 .login-roles strong { color: var(--fg); }
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.login-or::before, .login-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.btn-google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: #1f2937;
+  font-family: var(--font-head);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-google:hover { background: #f3f4f6; border-color: #d1d5db; }
+.btn-google:disabled { opacity: 0.65; cursor: wait; }
 
 /* ===== Peminjaman Inventaris RT ===== */
 .ivqty .iv-borrowed {
@@ -1750,7 +1784,16 @@ body.hero-theme .chip { background: var(--surface-2); color: var(--fg); border-c
 body.hero-theme .notice { background: var(--surface); color: var(--fg); border-color: var(--line); }
 body.hero-theme .notice.err { background: var(--out-bg); color: var(--out); border-color: var(--out); }
 body.hero-theme .notice.ok { background: var(--in-bg); color: var(--in); border-color: var(--in); }
-body.hero-theme .proof-card { background: var(--surface); color: var(--fg); }
+body.hero-theme .proof {
+  background: rgba(4, 6, 12, 0.84);
+  backdrop-filter: blur(4px);
+}
+body.hero-theme .proof-card {
+  background: #141925;
+  color: var(--fg);
+  border: 1.5px solid rgba(255, 193, 7, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 193, 7, 0.15);
+}
 body.hero-theme .nav-drop-menu { background: var(--surface); border-color: var(--line); }
 body.hero-theme .nav-sub { color: var(--fg); }
 body.hero-theme .nav-sub:hover { background: var(--surface-2); color: #ffc107; }

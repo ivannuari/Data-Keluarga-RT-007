@@ -524,6 +524,22 @@
     $("#l-pass").value = "";
     $("#loginPanel").hidden = true;
   }
+  async function onGoogleLogin() {
+    if (!sb) return;
+    var btn = $("#btn-login-google"), msg = $("#login-msg");
+    btn.disabled = true;
+    msg.textContent = "Membuka login Google...";
+    try {
+      var res = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (res && res.error) throw res.error;
+    } catch (e) {
+      btn.disabled = false;
+      msg.textContent = "Login Google belum aktif di Supabase atau gagal dibuka.";
+    }
+  }
   async function onLogout() { await sb.auth.signOut(); resetForm(false); }
 
   // ---------- form transaksi ----------
@@ -4265,6 +4281,7 @@
   $("#loginPanel").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeLogin(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#loginPanel").hidden) closeLogin(); });
   $("#loginForm").addEventListener("submit", onLogin);
+  $("#btn-login-google").addEventListener("click", onGoogleLogin);
   $("#btn-logout").addEventListener("click", onLogout);
   document.addEventListener("click", function (e) { if (!$("#tabs").contains(e.target)) closeNavDrops(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNavDrops(); });
