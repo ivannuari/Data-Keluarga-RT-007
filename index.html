@@ -140,26 +140,41 @@
         </header>
         <form id="aform" novalidate autocomplete="off">
           <div class="grid">
+            <fieldset class="field wide">
+              <legend>Jenis pengumuman</legend>
+              <div class="seg">
+                <input type="radio" name="a-type" id="a-type-info" value="informasi">
+                <label for="a-type-info" class="k">Informasi penting</label>
+                <input type="radio" name="a-type" id="a-type-acara" value="pengumuman" checked>
+                <label for="a-type-acara" class="m">Pengumuman acara</label>
+                <input type="radio" name="a-type" id="a-type-vote" value="voting">
+                <label for="a-type-vote" class="m">Voting / Polling</label>
+              </div>
+            </fieldset>
             <div class="field wide">
               <label for="a-judul">Judul</label>
               <input type="text" id="a-judul" maxlength="150" placeholder="Contoh: Undangan rapat warga bulan Desember">
             </div>
-            <div class="field">
+            <div class="field" id="a-tgl-wrap">
               <label for="a-tanggal">Tanggal acara (boleh dikosongkan)</label>
               <input type="date" id="a-tanggal">
             </div>
-            <div class="field">
+            <div class="field" id="a-jam-wrap">
               <label for="a-jam">Jam (boleh dikosongkan)</label>
               <input type="text" id="a-jam" maxlength="30" placeholder="Contoh: 19.30 WIB">
             </div>
-            <div class="field wide">
+            <div class="field wide" id="a-tempat-wrap">
               <label for="a-tempat">Tempat (boleh dikosongkan)</label>
               <input type="text" id="a-tempat" maxlength="150" placeholder="Contoh: Pos ronda Gang Mawar">
             </div>
             <div class="field wide">
-              <label for="a-isi">Isi pengumuman</label>
+              <label for="a-isi" id="a-isi-lbl">Isi pengumuman</label>
               <textarea id="a-isi" maxlength="2000" rows="4" placeholder="Agenda, hal yang perlu dibawa, dan lain-lain."></textarea>
               <span class="hint" id="a-count" aria-live="off">0 / 2000</span>
+            </div>
+            <div class="field wide" id="a-poll-wrap" hidden>
+              <label for="a-poll">Pilihan Vote / Polling warga (tulis 1 pilihan per baris, minimal 2 pilihan)</label>
+              <textarea id="a-poll" maxlength="500" rows="3" placeholder="Contoh:&#10;Setuju dilaksanakan Minggu pagi&#10;Setuju dilaksanakan Sabtu malam"></textarea>
             </div>
             <div class="field">
               <label for="a-sampai">Tampilkan sampai tanggal (boleh dikosongkan)</label>

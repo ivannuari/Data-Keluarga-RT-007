@@ -2065,6 +2065,66 @@ body.hero-theme .fb-body .posttext { color: #cbd5e1; font-size: 0.94rem; line-he
   border-color: rgba(245, 158, 11, 0.35);
 }
 .fb-act-btn svg { width: 18px; height: 18px; flex: none; }
+
+/* ===== Vote / Polling pada Pengumuman ===== */
+.poll-box {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.poll-title {
+  font-family: var(--font-head);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.poll-opt {
+  position: relative;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.poll-opt:hover { border-color: var(--o); }
+.poll-opt.chosen {
+  border-color: var(--o);
+  font-weight: 700;
+}
+.poll-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--soft);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+.poll-lbl, .poll-stat { position: relative; z-index: 1; }
+.poll-stat {
+  font-family: var(--font-head);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.poll-opt.chosen .poll-stat { color: var(--accent-text); }
+.poll-foot { font-size: 0.78rem; color: var(--muted); }
 body.hero-theme .tab { color: var(--muted); }
 body.hero-theme .tab:hover { background: var(--surface-2); color: var(--fg); }
 body.hero-theme .tab[aria-selected="true"] {

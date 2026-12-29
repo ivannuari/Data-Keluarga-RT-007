@@ -1893,6 +1893,85 @@
   function newId() { return window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2); }
 
   // ---------- pengumuman ----------
+  state.pVotes = {};
+  state.pMyVote = {};
+  function parsePengPoll(isi) {
+    var s = String(isi || "");
+    var m = /\n*\[POLL\]\s*\n([\s\S]+)$/i.exec(s);
+    if (!m) return { body: s.trim(), options: [] };
+    var body = s.slice(0, m.index).trim();
+    var opts = m[1].split(/\r?\n/).map(function (line) {
+      return line.replace(/^\s*[-*•]\s*/, "").trim();
+    }).filter(Boolean).slice(0, 10);
+    return { body: body, options: opts.length >= 2 ? opts : [] };
+  }
+  function loadLocalPVotes() {
+    try { return JSON.parse(localStorage.getItem("wargaseven_pvotes") || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveLocalPVotes(map) {
+    try { localStorage.setItem("wargaseven_pvotes", JSON.stringify(map)); } catch (e) { /* abaikan */ }
+  }
+  async function loadPengVotes() {
+    if (!sb) return;
+    try {
+      var rows = await fetchRows("pengumuman_votes", function (q) { return q; });
+      var me = getLikerId(), counts = {}, mine = {};
+      rows.forEach(function (r) {
+        if (!counts[r.pengumuman_id]) counts[r.pengumuman_id] = {};
+        counts[r.pengumuman_id][r.option_idx] = (counts[r.pengumuman_id][r.option_idx] || 0) + 1;
+        if (r.voter_id === me) mine[r.pengumuman_id] = r.option_idx;
+      });
+      state.pVotes = counts;
+      state.pMyVote = mine;
+      saveLocalPVotes(mine);
+      renderPinned();
+    } catch (e) {
+      state.pMyVote = loadLocalPVotes();
+    }
+  }
+  async function castPengVote(p, idx) {
+    var prev = state.pMyVote[p.id];
+    if (prev === idx) return;
+    if (!state.pVotes[p.id]) state.pVotes[p.id] = {};
+    if (prev != null && state.pVotes[p.id][prev]) state.pVotes[p.id][prev] = Math.max(0, state.pVotes[p.id][prev] - 1);
+    state.pVotes[p.id][idx] = (state.pVotes[p.id][idx] || 0) + 1;
+    state.pMyVote[p.id] = idx;
+    saveLocalPVotes(state.pMyVote);
+    renderPinned();
+    if (!sb) return;
+    try {
+      await sb.from("pengumuman_votes").upsert({
+        pengumuman_id: p.id,
+        voter_id: getLikerId(),
+        option_idx: idx
+      }, { onConflict: "pengumuman_id,voter_id" });
+    } catch (e) { /* fallback lokal tetap tersimpan */ }
+  }
+  function pollBoxEl(p, opts) {
+    var map = state.pVotes[p.id] || {};
+    var mine = state.pMyVote[p.id];
+    var total = 0;
+    opts.forEach(function (_, i) { total += Number(map[i]) || 0; });
+    if (mine != null && !total) total = 1;
+    var box = h("div", { class: "poll-box" },
+      h("span", { class: "poll-title" }, "Polling Warga"));
+    opts.forEach(function (label, i) {
+      var cnt = Number(map[i]) || (mine === i && !Object.keys(map).length ? 1 : 0);
+      var pct = total ? Math.round((cnt / total) * 100) : 0;
+      var chosen = mine === i;
+      box.append(h("button", {
+        type: "button",
+        class: "poll-opt" + (chosen ? " chosen" : ""),
+        "aria-pressed": String(chosen),
+        onclick: function () { castPengVote(p, i); }
+      },
+        h("span", { class: "poll-fill", style: "width:" + pct + "%" }),
+        h("span", { class: "poll-lbl" }, (chosen ? "✓ " : "") + label),
+        h("span", { class: "poll-stat" }, pct + "% · " + cnt)));
+    });
+    box.append(h("span", { class: "poll-foot" }, "Total: " + total + " suara · Klik pilihan untuk vote / ubah pilihan"));
+    return box;
+  }
   async function loadPengumuman() {
     if (!sb) return;
     try {
@@ -1900,6 +1979,7 @@
         return q.order("acara_tanggal", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false });
       });
       state.pError = null;
+      loadPengVotes();
     } catch (e) {
       console.error("Gagal memuat pengumuman:", e);
       state.pError = e || {};
@@ -1926,8 +2006,10 @@
     });
     var ico = h("span", { class: "pinico", "aria-hidden": "true" });
     ico.innerHTML = TAB_ICONS.iklan;
-    var long = p.isi && p.isi.length > 220;
-    var txt = p.isi ? h("p", { class: "pintext" + (long ? " clamp" : "") }, p.isi) : null;
+    var parsed = parsePengPoll(p.isi);
+    var bodyTxt = parsed.body;
+    var long = bodyTxt && bodyTxt.length > 220;
+    var txt = bodyTxt ? h("p", { class: "pintext" + (long ? " clamp" : "") }, bodyTxt) : null;
     var more = null;
     if (long) {
       more = h("button", { type: "button", class: "linkbtn more", "aria-expanded": "false" }, "Baca selengkapnya");
@@ -1937,14 +2019,18 @@
         more.setAttribute("aria-expanded", String(open));
       });
     }
+    var poll = parsed.options.length ? pollBoxEl(p, parsed.options) : null;
+    var pinTitle = parsed.options.length
+      ? "Voting / Polling"
+      : ((p.acara_tanggal || p.acara_jam || p.tempat) ? "Pengumuman" : "Informasi penting");
     return h("article", { class: "pin" },
       h("div", { class: "pinhead" },
-        h("span", { class: "pinlabel" }, ico, "Pengumuman penting"),
+        h("span", { class: "pinlabel" }, ico, pinTitle),
         when ? h("span", { class: "pinwhen" + (n === 0 ? " today" : "") }, when) : null),
       h("div", { class: "pinbody" },
         h("h2", { class: "pintitle" }, p.judul),
         meta.children.length ? meta : null,
-        txt, more,
+        txt, more, poll,
         h("div", { class: "pinfoot" },
           waShareLink(pengShareText(p), "Bagikan pengumuman ke WhatsApp: " + p.judul),
           p.oleh_label ? h("span", { class: "pinby" }, "Diumumkan oleh " + p.oleh_label) : null)));
@@ -1989,12 +2075,24 @@
         h("div", { class: "agrow" }, h("strong", {}, p.judul), h("span", { class: "hint" }, sub.join(" · "))), act));
     });
   }
+  function syncAFormMode() {
+    var t = pick("a-type") || "pengumuman";
+    var isAcara = t === "pengumuman";
+    var isVote = t === "voting";
+    $("#a-tgl-wrap").hidden = !isAcara;
+    $("#a-jam-wrap").hidden = !isAcara;
+    $("#a-tempat-wrap").hidden = !isAcara;
+    $("#a-poll-wrap").hidden = !isVote;
+    $("#a-isi-lbl").textContent = isVote ? "Pertanyaan / keterangan voting" : (t === "informasi" ? "Isi informasi penting" : "Isi pengumuman");
+  }
   function resetAForm() {
     $("#aform").reset();
+    setPick("a-type", "pengumuman");
     state.pEdit = null;
     $("#aform-title").textContent = "Buat pengumuman";
     $("#a-submit").textContent = "Terbitkan";
     $("#a-count").textContent = "0 / 2000";
+    syncAFormMode();
   }
   function openAForm(p) {
     resetAForm();
@@ -2002,15 +2100,20 @@
     state.pConfirmDel = null;
     if (p) {
       state.pEdit = p;
+      var parsed = parsePengPoll(p.isi);
+      var autoType = parsed.options.length ? "voting" : ((p.acara_tanggal || p.acara_jam || p.tempat) ? "pengumuman" : "informasi");
+      setPick("a-type", autoType);
       $("#aform-title").textContent = "Ubah pengumuman";
       $("#a-submit").textContent = "Simpan perubahan";
       $("#a-judul").value = p.judul || "";
       $("#a-tanggal").value = p.acara_tanggal || "";
       $("#a-jam").value = p.acara_jam || "";
       $("#a-tempat").value = p.tempat || "";
-      $("#a-isi").value = p.isi || "";
+      $("#a-isi").value = parsed.body || "";
+      $("#a-poll").value = parsed.options.join("\n");
       $("#a-sampai").value = p.tampil_sampai || "";
-      $("#a-count").textContent = (p.isi || "").length + " / 2000";
+      $("#a-count").textContent = (parsed.body || "").length + " / 2000";
+      syncAFormMode();
     }
     $("#aPanel").hidden = false;
     renderPengAdmin();
@@ -2022,17 +2125,26 @@
     ev.preventDefault();
     if (state.pSaving || !sb || !state.admin) return;
     var msg = $("#a-msg");
+    var aType = pick("a-type") || "pengumuman";
+    var isAcara = aType === "pengumuman";
+    var isVote = aType === "voting";
     var judul = $("#a-judul").value.trim().replace(/\s+/g, " ");
-    var tanggal = $("#a-tanggal").value, sampai = $("#a-sampai").value;
+    var tanggal = isAcara ? $("#a-tanggal").value : "", sampai = $("#a-sampai").value;
     if (!judul) { msg.textContent = "Isi judul pengumuman."; return; }
     var end = sampai || tanggal;
     if (end && end < todayISO()) { msg.textContent = "Tanggal tampil sudah lewat, jadi pengumuman tidak akan terlihat oleh warga."; return; }
+    var pollLines = isVote ? $("#a-poll").value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10) : [];
+    if (isVote && pollLines.length < 2) { msg.textContent = "Isi minimal 2 pilihan untuk polling."; return; }
+    var isiBody = $("#a-isi").value.replace(/\r\n/g, "\n").trim();
+    if (pollLines.length >= 2) {
+      isiBody = (isiBody ? isiBody + "\n\n" : "") + "[POLL]\n" + pollLines.map(function (o) { return "- " + o; }).join("\n");
+    }
     var row = {
       judul: judul,
-      isi: $("#a-isi").value.replace(/\r\n/g, "\n").trim(),
+      isi: isiBody,
       acara_tanggal: tanggal || null,
-      acara_jam: $("#a-jam").value.trim() || null,
-      tempat: $("#a-tempat").value.trim() || null,
+      acara_jam: isAcara ? ($("#a-jam").value.trim() || null) : null,
+      tempat: isAcara ? ($("#a-tempat").value.trim() || null) : null,
       tampil_sampai: sampai || null
     };
     state.pSaving = true;
@@ -4374,6 +4486,7 @@
   $("#aform").addEventListener("submit", onPengSubmit);
   $("#a-cancel").addEventListener("click", closeAForm);
   $("#a-isi").addEventListener("input", function (e) { $("#a-count").textContent = e.target.value.length + " / 2000"; });
+  document.querySelectorAll('input[name="a-type"]').forEach(function (el) { el.addEventListener("change", syncAFormMode); });
   $("#btn-kadd").addEventListener("click", function () { openKForm(null); });
   $("#kform").addEventListener("submit", onKontakSubmit);
   $("#k-cancel").addEventListener("click", closeKForm);
