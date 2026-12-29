@@ -1802,6 +1802,15 @@ body.hero-theme th { background: var(--surface-2); color: var(--muted); border-b
 body.hero-theme td { border-bottom-color: var(--line); color: var(--fg); }
 body.hero-theme tbody tr:hover td { background: var(--surface-2); }
 body.hero-theme tr.editing td { background: var(--soft); }
+body.hero-theme .pnote,
+body.hero-theme .prnote {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--fg);
+}
+body.hero-theme .pnote strong,
+body.hero-theme .prnote-l { color: #ffc107; }
+body.hero-theme .prnote p { color: var(--fg); }
 
 /* ===== Sidebar Tag Berita di Beranda ===== */
 .beranda-layout {
