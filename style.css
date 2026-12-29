@@ -1480,3 +1480,13 @@ a.btn.adwa { color: #fff; }
 }
 .kal-ev-btn:hover { border-color: var(--o); }
 .kal-ev-sub { font-size: 0.78rem; color: var(--muted); }
+.sub-loc { margin-top: 2px; font-size: 0.88rem; font-weight: 600; color: var(--blue-800, var(--accent-text)); }
+.site-credit {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.site-credit strong { color: var(--fg); }
