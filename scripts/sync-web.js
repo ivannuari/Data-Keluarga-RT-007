@@ -24,4 +24,9 @@ files.forEach(function (name) {
   }
 });
 
+var assetsSrc = path.join(root, "assets");
+if (fs.existsSync(assetsSrc)) {
+  fs.cpSync(assetsSrc, path.join(outDir, "assets"), { recursive: true });
+}
+
 console.log("Synced web assets to www/");

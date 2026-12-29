@@ -11,10 +11,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="hero-theme">
 <div class="stripe" aria-hidden="true"></div>
 <div class="page">
 <main class="wrap">
+  <div class="sticky-nav">
   <header class="top">
     <div class="brand">
       <img class="logo" src="logo.png" width="88" height="88" alt="Logo RT 07 RW 16 Griya Family 4 Cibitung">
@@ -30,17 +31,6 @@
       <button type="button" class="btn ghost small" id="btn-logout" hidden>Keluar</button>
     </div>
   </header>
-
-  <!-- ===== SELAMAT DATANG (hanya pengurus yang login) ===== -->
-  <section class="welcome" id="welcome" aria-live="polite" hidden>
-    <p class="welcome-line">Selamat datang, <strong id="welcome-role"></strong></p>
-    <p class="hint" id="welcome-sub"></p>
-  </section>
-
-  <div id="flash" class="notice" role="status" hidden></div>
-
-  <!-- ===== PENGUMUMAN PENTING: tampil di atas semua halaman ===== -->
-  <section class="pinned" id="pinned" aria-label="Pengumuman penting" hidden></section>
 
   <div class="mob-bar" id="mob-bar">
     <button type="button" class="mob-menu-btn" id="btn-menu" aria-expanded="false" aria-controls="nav-drawer">
@@ -65,10 +55,71 @@
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Menu portal"></nav>
   </aside>
+  </div>
+
+  <!-- ===== SELAMAT DATANG (hanya pengurus yang login) ===== -->
+  <section class="welcome" id="welcome" aria-live="polite" hidden>
+    <div class="welcome-text">
+      <p class="welcome-line">Selamat datang, <strong id="welcome-role"></strong></p>
+      <p class="hint" id="welcome-sub"></p>
+    </div>
+  </section>
+
+  <section class="live-strip" id="live-strip" aria-label="Info waktu dan cuaca setempat">
+    <div class="live-pill live-clock" id="live-main">
+      <div id="live-main-text" class="live-inline">Memuat...</div>
+    </div>
+    <div class="live-pill live-prayer" id="live-prayer" hidden>
+      <span class="live-ico prayer" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
+      </span>
+      <span id="lp-text"></span>
+    </div>
+  </section>
+
+  <div id="flash" class="notice" role="status" hidden></div>
+
+  <!-- ===== PENGUMUMAN PENTING: tampil di atas semua halaman ===== -->
+  <section class="pinned" id="pinned" aria-label="Pengumuman penting" hidden></section>
 
   <!-- ===== BERANDA: timeline berita ===== -->
   <section class="tabpanel" id="tab-beranda" role="tabpanel" hidden>
-    <div class="feed">
+    <section class="hero-home" id="hero-home" aria-label="Sambutan Portal Warga RT 007">
+      <div class="hero-left">
+        <span class="hero-eyebrow"><span class="hero-dot"></span>PORTAL WARGA • RT 007 RW 016 • GRIYA FAMILY 4</span>
+        <h2 class="hero-title">Portal Warga <span class="hero-gold">RT 007/016</span><br>Transparan &amp; <span class="hero-gold">Terpadu.</span></h2>
+        <p class="hero-desc">Selamat datang di Portal Resmi Keluarga Besar <strong>RT 007 RW 016 Desa Sarimukti</strong>. Pantau berita lingkungan, laporan keuangan kas, jadwal ronda, pengajuan warga, hingga layanan darurat dalam satu tempat.</p>
+        <div class="hero-cta">
+          <a class="hero-btn-primary" href="#keuangan">Lihat Keuangan RT</a>
+          <a class="hero-btn-ghost" href="#laporan">Pelaporan &amp; Pengajuan</a>
+        </div>
+        <div class="hero-chips">
+          <a class="hero-chip" href="#program">Program &amp; Kalender RT</a>
+          <a class="hero-chip" href="#ronda">Jadwal Ronda</a>
+          <a class="hero-chip" href="#inventaris">Pinjam Inventaris</a>
+        </div>
+      </div>
+      <div class="hero-right" aria-hidden="true">
+        <div class="hero-orbit">
+          <div class="hero-logo-box">
+            <img src="logo.png" width="136" height="136" alt="">
+          </div>
+          <div class="hero-float top">
+            <span class="hf-dot y"></span>
+            <div><small>Transparansi</small><strong>Keuangan &amp; Program</strong></div>
+          </div>
+          <div class="hero-float bot">
+            <span class="hf-dot g"></span>
+            <div><small>Siaga Warga</small><strong>Lapor Darurat 24 Jam</strong></div>
+          </div>
+          <div class="hero-code">RT 007 • RW 016 • Sarimukti</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="beranda-layout">
+      <aside class="panel b-sidebar" id="b-tag-bar" aria-label="Tag berita" hidden></aside>
+      <div class="feed">
       <div class="toolbar">
         <div>
           <h2>Berita dan kegiatan RT</h2>
@@ -143,7 +194,11 @@
           <div class="grid">
             <div class="field wide">
               <label for="b-judul">Judul</label>
-              <input type="text" id="b-judul" maxlength="150" placeholder="Contoh: Hasil rapat warga November 2026">
+              <input type="text" id="b-judul" maxlength="135" placeholder="Contoh: Hasil rapat warga November 2026">
+            </div>
+            <div class="field wide">
+              <label>Tag berita (boleh pilih lebih dari satu, opsional)</label>
+              <div class="b-tag-checks" id="b-tags" role="group" aria-label="Pilih tag berita"></div>
             </div>
             <div class="field">
               <label for="b-tanggal">Tanggal kegiatan atau berita</label>
@@ -178,6 +233,7 @@
       <div class="actions" id="b-more-wrap" hidden>
         <button type="button" class="btn ghost" id="b-more">Tampilkan berita yang lebih lama</button>
       </div>
+    </div>
     </div>
   </section>
 
