@@ -1800,6 +1800,8 @@ body.hero-theme .nav-sub:hover { background: var(--surface-2); color: #ffc107; }
 body.hero-theme .nav-sub.active { background: var(--soft); color: #ffc107; }
 body.hero-theme th { background: var(--surface-2); color: var(--muted); border-bottom-color: var(--line); }
 body.hero-theme td { border-bottom-color: var(--line); color: var(--fg); }
+body.hero-theme td.in { color: var(--in); font-weight: 700; }
+body.hero-theme td.out { color: var(--out); font-weight: 700; }
 body.hero-theme tbody tr:hover td { background: var(--surface-2); }
 body.hero-theme tr.editing td { background: var(--soft); }
 body.hero-theme .pnote,
@@ -2151,8 +2153,34 @@ body.hero-theme .btn.danger { background: #c62828; color: #ffffff; border-color:
 body.hero-theme input, body.hero-theme select, body.hero-theme textarea {
   background: var(--surface-2); color: var(--fg); border-color: var(--line);
 }
-body.hero-theme .tile.main { background: linear-gradient(135deg, #d97706, #f59e0b); border-color: #f59e0b; color: #111318; }
+body.hero-theme .tile.main { background: linear-gradient(135deg, #d97706, #f59e0b); border: 1.5px solid #fde047; color: #111318; box-shadow: 0 10px 26px rgba(245, 158, 11, 0.25); }
 body.hero-theme .tile.main .lbl, body.hero-theme .tile.main .val { color: #111318; }
+.tile-head { display: flex; align-items: center; gap: 8px; }
+.tile-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.tile-ico.open { background: rgba(96, 165, 250, 0.16); color: #60a5fa; }
+.tile-ico.in { background: var(--in-bg); color: var(--in); }
+.tile-ico.out { background: var(--out-bg); color: var(--out); }
+.tile-ico.main { background: rgba(17, 19, 24, 0.14); color: #111318; }
+body.hero-theme .tile.open {
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.1), var(--surface));
+  border: 1.5px solid rgba(96, 165, 250, 0.45);
+}
+body.hero-theme .tile.open .val { color: #93c5fd; }
+body.hero-theme .tile.in {
+  background: linear-gradient(180deg, rgba(74, 222, 128, 0.1), var(--surface));
+  border: 1.5px solid rgba(74, 222, 128, 0.45);
+}
+body.hero-theme .tile.out {
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.1), var(--surface));
+  border: 1.5px solid rgba(248, 113, 113, 0.45);
+}
 body.hero-theme .ivhead { color: var(--muted); }
 body.hero-theme .ivname { color: var(--fg); }
 body.hero-theme .ivloc, body.hero-theme .ivwhen { color: var(--muted); }
