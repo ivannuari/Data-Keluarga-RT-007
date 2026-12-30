@@ -6749,6 +6749,9 @@
     }
     $("#apk-close").addEventListener("click", closeApk);
     $("#apk-later").addEventListener("click", closeApk);
+    if ($("#btn-apk-open")) {
+      $("#btn-apk-open").addEventListener("click", function () { modal.hidden = false; });
+    }
     modal.addEventListener("click", function (e) { if (e.target === e.currentTarget) closeApk(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !modal.hidden) closeApk(); });
     try {
