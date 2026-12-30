@@ -602,7 +602,7 @@
     $("#login-msg").textContent = "";
     $("#reg-msg").textContent = "";
     $("#login-sub").textContent = up
-      ? "Daftar akun warga dengan data Kepala Keluarga yang sesuai data RT."
+      ? "Daftar akun warga (Suami atau Istri sesuai data KK) dengan email masing-masing."
       : "Masuk dengan email & kata sandi atau akun Google Anda.";
   }
   async function onSignup(ev) {
@@ -616,7 +616,7 @@
     var email = $("#reg-email").value.trim();
     var pass = $("#reg-pass").value;
 
-    if (nama.length < 3) { msg.textContent = "Isi nama lengkap Kepala Keluarga."; $("#reg-nama").focus(); return; }
+    if (nama.length < 3) { msg.textContent = "Isi nama lengkap (Suami / Istri sesuai KK)."; $("#reg-nama").focus(); return; }
     if (!gang) { msg.textContent = "Isi nama gang."; $("#reg-gang").focus(); return; }
     if (!rumah) { msg.textContent = "Isi nomor rumah."; $("#reg-rumah").focus(); return; }
     if (kk4.length !== 4) { msg.textContent = "Isi tepat 4 digit terakhir Nomor KK."; $("#reg-kk4").focus(); return; }
@@ -4842,6 +4842,7 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#loginPanel").hidden) closeLogin(); });
   $("#loginForm").addEventListener("submit", onLogin);
   $("#btn-login-google").addEventListener("click", onGoogleLogin);
+  $("#btn-signup-google").addEventListener("click", onGoogleLogin);
   $("#btn-logout").addEventListener("click", onLogout);
   document.addEventListener("click", function (e) { if (!$("#tabs").contains(e.target)) closeNavDrops(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNavDrops(); });
@@ -5525,7 +5526,7 @@
     var gang = $("#pv-gang").value.trim().replace(/\s+/g, " ");
     var rumah = $("#pv-rumah").value.trim().replace(/\s+/g, " ");
     var kk4 = digits($("#pv-kk4").value);
-    if (nama.length < 3) { msg.textContent = "Isi nama lengkap Kepala Keluarga."; return; }
+    if (nama.length < 3) { msg.textContent = "Isi nama lengkap (Suami / Istri sesuai KK)."; return; }
     if (!gang || !rumah) { msg.textContent = "Isi gang dan nomor rumah."; return; }
     if (kk4.length !== 4) { msg.textContent = "Isi tepat 4 digit terakhir No. KK."; return; }
     var btn = $("#pv-submit");
@@ -5935,7 +5936,119 @@
   state.tkProdEdit = null;
   state.tkProdPrepared = null;
   state.tkSaving = false;
+  state.tkCart = [];
   var tkSeq = 0;
+
+  function parseVarian(raw) {
+    if (!raw) return [];
+    var out = [];
+    String(raw).split(/\r?\n/).forEach(function (line) {
+      var parts = line.split("|");
+      if (parts.length < 2) return;
+      var label = parts[0].trim();
+      var harga = parseInt(String(parts[1]).replace(/[^0-9]/g, ""), 10);
+      if (label && !isNaN(harga) && harga >= 0) out.push({ label: label, harga: harga });
+    });
+    return out;
+  }
+  function minHargaProduk(p) {
+    var vars = parseVarian(p && p.varian);
+    if (!vars.length) return Number((p && p.harga) || 0);
+    return vars.reduce(function (m, v) { return v.harga < m ? v.harga : m; }, vars[0].harga);
+  }
+  function updateCartBar() {
+    var bar = $("#tk-cart-bar");
+    if (!bar) return;
+    if (!state.tkCart.length) { bar.hidden = true; return; }
+    var totQty = 0, totRp = 0;
+    state.tkCart.forEach(function (it) { totQty += it.qty; totRp += it.qty * it.harga; });
+    bar.hidden = false;
+    $("#tk-cart-count").textContent = totQty + " item di keranjang";
+    $("#tk-cart-total").textContent = "Total estimasi: " + rp(totRp);
+  }
+  function addToCart(prod, store, varianLabel, harga, qty) {
+    var key = prod.id + "|" + (varianLabel || "");
+    var ex = state.tkCart.filter(function (x) { return x.key === key; })[0];
+    if (ex) ex.qty = Math.min(999, ex.qty + qty);
+    else state.tkCart.push({
+      key: key, prodId: prod.id, tokoId: store.id,
+      nama: prod.nama, varian: varianLabel || "", harga: Number(harga || 0),
+      satuan: prod.satuan || "", qty: qty
+    });
+    updateCartBar();
+    flashTemp(prod.nama + (varianLabel ? " (" + varianLabel + ")" : "") + " ditambahkan ke keranjang.", "ok");
+  }
+  function closeCartModal() {
+    $("#tk-cart-modal").hidden = true;
+    $("#tkc-body").textContent = "";
+  }
+  function openCartModal() {
+    var modal = $("#tk-cart-modal"), body = $("#tkc-body");
+    if (!modal || !body) return;
+    body.textContent = "";
+    if (!state.tkCart.length) {
+      body.append(h("p", { class: "empty" }, "Keranjang belanja Anda masih kosong."));
+      modal.hidden = false;
+      return;
+    }
+    var storeById = {};
+    (state.tokoList || []).forEach(function (t) { storeById[t.id] = t; });
+    var groups = [], gMap = {};
+    state.tkCart.forEach(function (it) {
+      if (!gMap[it.tokoId]) { gMap[it.tokoId] = { tokoId: it.tokoId, items: [] }; groups.push(gMap[it.tokoId]); }
+      gMap[it.tokoId].items.push(it);
+    });
+    groups.forEach(function (grp) {
+      var st = storeById[grp.tokoId] || { nama_toko: "Toko UMKM", no_wa: "" };
+      var box = h("div", { class: "tkc-store" },
+        h("strong", { style: "display:block;margin-bottom:6px;" }, st.nama_toko + (st.alamat ? " · " + st.alamat : "")));
+      var sum = 0;
+      grp.items.forEach(function (it) {
+        sum += it.qty * it.harga;
+        box.append(h("div", { class: "tkc-item" },
+          h("div", { class: "tkc-item-info" },
+            h("strong", { style: "font-size:.9rem;" }, it.nama + (it.varian ? " (" + it.varian + ")" : "")),
+            h("div", { class: "hint" }, rp(it.harga) + " × " + it.qty + " = " + rp(it.qty * it.harga))),
+          h("div", { class: "tkc-item-ctl" },
+            h("button", { type: "button", class: "btn ghost small", onclick: function () {
+              if (it.qty > 1) it.qty--; else state.tkCart = state.tkCart.filter(function (x) { return x.key !== it.key; });
+              updateCartBar(); openCartModal();
+            } }, "-"),
+            h("span", {}, String(it.qty)),
+            h("button", { type: "button", class: "btn ghost small", onclick: function () {
+              it.qty++; updateCartBar(); openCartModal();
+            } }, "+"),
+            h("button", { type: "button", class: "btn danger ghost small", onclick: function () {
+              state.tkCart = state.tkCart.filter(function (x) { return x.key !== it.key; });
+              updateCartBar(); openCartModal();
+            } }, "×"))));
+      });
+      var noteInp = h("input", { type: "text", maxlength: "160", placeholder: "Catatan untuk " + st.nama_toko + " (opsional)", style: "margin-top:8px;" });
+      var waBtn = h("a", { class: "btn adwa tkm-wa-btn", target: "_blank", rel: "noopener", style: "margin-top:8px;" }, "Pesan ke " + st.nama_toko + " via WhatsApp (" + rp(sum) + ")");
+      function syncStoreWa() {
+        var phone = waPhone62(st.no_wa);
+        var pemesan = (state.wargaProfile && state.wargaProfile.nama) || (state.profile && state.profile.nama) || "";
+        var alamatP = (state.wargaProfile && state.wargaProfile.gang)
+          ? (state.wargaProfile.gang + (state.wargaProfile.no_rumah ? " No. " + state.wargaProfile.no_rumah : ""))
+          : "";
+        var lines = ["Halo *" + st.nama_toko + "*, saya mau pesan dari Portal Warga RT 007:"];
+        grp.items.forEach(function (it, idx) {
+          lines.push((idx + 1) + ". " + it.nama + (it.varian ? " (" + it.varian + ")" : "") + " × " + it.qty + " = " + rp(it.qty * it.harga));
+        });
+        lines.push("*Total estimasi: " + rp(sum) + "*");
+        if (noteInp.value.trim()) lines.push("Catatan: " + noteInp.value.trim());
+        if (pemesan) lines.push("Pemesan: " + pemesan + (alamatP ? " (" + alamatP + ")" : ""));
+        waBtn.href = phone ? ("https://wa.me/" + phone + "?text=" + encodeURIComponent(lines.join("\n"))) : "#";
+      }
+      noteInp.addEventListener("input", syncStoreWa);
+      syncStoreWa();
+      box.append(noteInp, waBtn);
+      body.append(box);
+    });
+    body.append(h("div", { class: "actions", style: "justify-content:flex-end;" },
+      h("button", { type: "button", class: "btn danger ghost small", onclick: function () { state.tkCart = []; updateCartBar(); closeCartModal(); } }, "Kosongkan Keranjang")));
+    modal.hidden = false;
+  }
 
   function waPhone62(raw) {
     var d = String(raw || "").replace(/[^0-9]/g, "");
@@ -5985,22 +6098,45 @@
     body.textContent = "";
 
     var qty = 1;
+    var vars = parseVarian(prod.varian);
+    var selVar = vars.length ? vars[0] : { label: "", harga: Number(prod.harga || 0) };
     var otherProds = (state.tokoProduk || []).filter(function (p) { return p.toko_id === store.id && p.aktif !== false && p.id !== prod.id; });
 
     var media = prod.foto_path
       ? h("img", { class: "tkm-img", src: proofUrl(prod.foto_path), alt: prod.nama })
       : h("div", { class: "tkm-img tkm-empty-img" }, "Produk UMKM");
 
-    var totalEl = h("strong", { class: "tkm-total-val" }, rp(prod.harga));
+    var priceEl = h("div", { class: "tkm-price" }, rp(selVar.harga), prod.satuan ? h("span", { class: "hint" }, " / " + prod.satuan) : null);
+    var totalEl = h("strong", { class: "tkm-total-val" }, rp(selVar.harga));
     var qtyInp = h("input", { type: "number", min: "1", max: "999", value: "1", class: "tkm-qty-inp", "aria-label": "Jumlah pesanan" });
     var noteInp = h("input", { type: "text", maxlength: "160", placeholder: "Catatan (misal: pedas sedang, antar ke C8/18)" });
+    var addCartBtn = h("button", { type: "button", class: "btn ghost" }, "+ Keranjang");
     var waLink = h("a", { class: "btn adwa tkm-wa-btn", target: "_blank", rel: "noopener" }, "Pesan via WhatsApp");
+
+    var varWrap = null;
+    if (vars.length) {
+      varWrap = h("div", { class: "tkm-vars", role: "group", "aria-label": "Pilih varian" });
+      vars.forEach(function (v) {
+        var b = h("button", {
+          type: "button",
+          class: "tkm-var-btn" + (v === selVar ? " active" : ""),
+          onclick: function () {
+            selVar = v;
+            Array.prototype.forEach.call(varWrap.children, function (c) { c.classList.remove("active"); });
+            b.classList.add("active");
+            priceEl.firstChild.textContent = rp(selVar.harga);
+            syncOrder();
+          }
+        }, v.label + " · " + rp(v.harga));
+        varWrap.append(b);
+      });
+    }
 
     function syncOrder() {
       var q = Math.max(1, Math.min(999, parseInt(qtyInp.value, 10) || 1));
       qty = q;
       qtyInp.value = String(q);
-      var tot = q * Number(prod.harga || 0);
+      var tot = q * Number(selVar.harga || 0);
       totalEl.textContent = rp(tot);
       var phone = waPhone62(store.no_wa);
       var pemesan = (state.wargaProfile && state.wargaProfile.nama) || (state.profile && state.profile.nama) || "";
@@ -6009,15 +6145,19 @@
         : "";
       var lines = [
         "Halo *" + store.nama_toko + "*, saya mau pesan dari Portal Warga RT 007:",
-        "• Produk: " + prod.nama,
+        "• Produk: " + prod.nama + (selVar.label ? " (" + selVar.label + ")" : ""),
         "• Jumlah: " + q + (prod.satuan ? " " + prod.satuan : ""),
-        "• Harga satuan: " + rp(prod.harga),
+        "• Harga satuan: " + rp(selVar.harga),
         "• *Total estimasi: " + rp(tot) + "*"
       ];
       if (noteInp.value.trim()) lines.push("• Catatan: " + noteInp.value.trim());
       if (pemesan) lines.push("• Pemesan: " + pemesan + (alamatPemesan ? " (" + alamatPemesan + ")" : ""));
       waLink.href = phone ? ("https://wa.me/" + phone + "?text=" + encodeURIComponent(lines.join("\n"))) : "#";
     }
+    addCartBtn.addEventListener("click", function () {
+      addToCart(prod, store, selVar.label, selVar.harga, qty);
+      closeTokoModal();
+    });
 
     var qtyWrap = h("div", { class: "tkm-qty-row" },
       h("span", {}, "Jumlah:"),
@@ -6035,14 +6175,15 @@
         h("span", { class: "chip" }, prod.kategori || store.kategori || "UMKM"),
         h("span", { class: "tk-card-status " + tkProdStatusClass(pStatus), style: "position:static;" }, pStatus),
         store.promo_aktif && store.promo_teks ? h("span", { class: "tk-promo-badge" }, store.promo_teks) : null),
-      h("div", { class: "tkm-price" }, rp(prod.harga), prod.satuan ? h("span", { class: "hint" }, " / " + prod.satuan) : null),
+      priceEl,
       h("p", { class: "hint", style: "margin:4px 0 8px;" }, "Toko: ", h("strong", {}, store.nama_toko), store.alamat ? " · " + store.alamat : ""),
       prod.deskripsi ? h("p", { class: "tkm-desc" }, prod.deskripsi) : null,
+      varWrap ? h("div", {}, h("span", { class: "hint" }, "Pilih varian:"), varWrap) : null,
       qtyWrap,
       h("div", { class: "field", style: "margin-top:8px;" }, h("label", {}, "Catatan untuk penjual (opsional)"), noteInp),
       h("div", { class: "tkm-total" }, h("span", {}, "Total Estimasi"), totalEl),
       h("p", { class: "hint", style: "margin:6px 0 10px;" }, "Transaksi & pembayaran langsung ke pemilik toko. Portal warga tidak menarik biaya."),
-      waLink);
+      h("div", { class: "tkm-actions" }, addCartBtn, waLink));
 
     body.append(h("div", { class: "tkm-layout" }, media, info));
 
@@ -6127,7 +6268,7 @@
           h("span", { class: "tk-flash-store" }, st.nama_toko),
           h("span", { class: "tk-flash-pct" }, "PROMO")),
         h("div", { class: "tk-flash-body" },
-          h("div", { class: "tk-flash-price" }, p ? rp(p.harga) : st.nama_toko),
+          h("div", { class: "tk-flash-price" }, p ? rp(minHargaProduk(p)) : st.nama_toko),
           h("div", { class: "tk-flash-pill" }, it.label || "SEDANG PROMO"))));
     });
 
@@ -6187,10 +6328,12 @@
           h("span", { class: "tk-card-status " + tkProdStatusClass(pStatus) }, pStatus)),
         h("div", { class: "tk-card-body" },
           h("h3", { class: "tk-card-title" }, p.nama),
-          h("div", { class: "tk-card-price" }, rp(p.harga)),
+          h("div", { class: "tk-card-price" }, rp(minHargaProduk(p))),
           h("p", { class: "tk-card-store" }, st.nama_toko)));
       grid.append(card);
     });
+
+    updateCartBar();
 
     storesWithoutProds.forEach(function (st) {
       var thumb = st.foto_path
@@ -6255,6 +6398,7 @@
       $("#ptkp-promo-aktif").checked = !!prod.promo_aktif;
       $("#ptkp-promo-teks").value = prod.promo_teks || "";
       $("#ptkp-promo-field").hidden = !$("#ptkp-promo-aktif").checked;
+      $("#ptkp-varian").value = prod.varian || "";
       $("#ptkp-desk").value = prod.deskripsi || "";
       if (prod.foto_path) { $("#ptkp-preview").src = proofUrl(prod.foto_path); $("#ptkp-preview").hidden = false; }
     }
@@ -6357,6 +6501,9 @@
   $("#tk-kat").addEventListener("change", function (e) { state.tkKat = e.target.value; renderToko(); });
   $("#tkm-close").addEventListener("click", closeTokoModal);
   $("#tk-modal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeTokoModal(); });
+  $("#btn-tk-cart").addEventListener("click", openCartModal);
+  $("#tkc-close").addEventListener("click", closeCartModal);
+  $("#tk-cart-modal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeCartModal(); });
   $("#btn-ptk-open").addEventListener("click", openPtkStoreForm);
   $("#ptk-cancel").addEventListener("click", function () { $("#ptk-form").hidden = true; });
   $("#ptk-promo-aktif").addEventListener("change", function () { $("#ptk-promo-field").hidden = !$("#ptk-promo-aktif").checked; });
@@ -6494,6 +6641,7 @@
         status: $("#ptkp-status").value || "Buka",
         promo_aktif: $("#ptkp-promo-aktif").checked,
         promo_teks: $("#ptkp-promo-aktif").checked ? ($("#ptkp-promo-teks").value.trim() || null) : null,
+        varian: $("#ptkp-varian").value.trim() || null,
         deskripsi: $("#ptkp-desk").value.trim() || null,
         foto_path: fotoPath,
         updated_at: new Date().toISOString()

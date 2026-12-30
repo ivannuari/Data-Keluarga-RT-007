@@ -24,6 +24,7 @@ create table if not exists public.toko_umkm (
 alter table public.toko_produk add column if not exists status text not null default 'Buka';
 alter table public.toko_produk add column if not exists promo_aktif boolean not null default false;
 alter table public.toko_produk add column if not exists promo_teks text;
+alter table public.toko_produk add column if not exists varian text;
 
 alter table public.toko_umkm add column if not exists foto_path text;
 
@@ -46,6 +47,7 @@ create table if not exists public.toko_produk (
 alter table public.toko_produk add column if not exists status text not null default 'Buka';
 alter table public.toko_produk add column if not exists promo_aktif boolean not null default false;
 alter table public.toko_produk add column if not exists promo_teks text;
+alter table public.toko_produk add column if not exists varian text;
 
 create index if not exists idx_toko_produk_toko on public.toko_produk (toko_id, created_at desc);
 

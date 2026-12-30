@@ -27,7 +27,7 @@ create policy "akun_warga_staff_update"
   using (public.is_staff_rt())
   with check (public.is_staff_rt());
 
--- RPC verifikasi otomatis: mencocokkan Nama Kepala Keluarga + Gang + No. Rumah + 4 digit akhir No. KK
+-- RPC verifikasi otomatis: mencocokkan Nama (Suami / Istri / anggota dewasa sesuai KK) + Gang + No. Rumah + 4 digit akhir No. KK
 -- tanpa membuka akses baca tabel warga ke publik.
 create or replace function public.daftar_verifikasi_warga(
   p_nama_kepala text,
@@ -52,12 +52,12 @@ begin
 
   select w.no_kk into v_kk
   from public.warga w
-  where w.kepala_keluarga = true
-    and lower(trim(w.nama)) = lower(trim(p_nama_kepala))
+  where lower(trim(w.nama)) = lower(trim(p_nama_kepala))
     and (coalesce(trim(p_gang), '') = '' or lower(trim(coalesce(w.gang, ''))) = lower(trim(p_gang)))
     and (coalesce(trim(p_no_rumah), '') = '' or lower(trim(coalesce(w.no_rumah, ''))) = lower(trim(p_no_rumah)))
     and length(trim(coalesce(p_kk_last4, ''))) = 4
     and right(regexp_replace(coalesce(w.no_kk, ''), '\D', '', 'g'), 4) = trim(p_kk_last4)
+  order by w.kepala_keluarga desc
   limit 1;
 
   if v_kk is not null and v_kk <> '' then
