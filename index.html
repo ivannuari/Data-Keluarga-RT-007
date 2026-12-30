@@ -26,6 +26,11 @@
       </div>
     </div>
     <div class="who">
+      <button type="button" class="btn ghost small btn-theme" id="btn-theme" aria-label="Ganti tema Light atau Dark" title="Ganti tema tampilan">
+        <svg id="theme-ico-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg id="theme-ico-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span id="theme-label">Light</span>
+      </button>
       <span class="badge" id="roleBadge" hidden></span>
       <button type="button" class="btn ghost small btn-auth" id="btn-login">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
@@ -940,6 +945,51 @@
 
     <div id="gl-list" class="gl-groups"></div>
   </section>
+
+  <!-- ===== TOKO UMKM WARGA (semua warga melihat & pesan ke WA) ===== -->
+  <section class="tabpanel" id="tab-toko" role="tabpanel" hidden>
+    <div class="toolbar">
+      <div>
+        <h2>Toko UMKM Warga</h2>
+        <p class="hint">Belanja produk &amp; jasa tetangga RT 007. Pesanan langsung terhubung ke WhatsApp pemilik toko (tanpa biaya/komisi portal).</p>
+      </div>
+      <div class="group">
+        <button type="button" class="btn ghost small" id="btn-tk-open-mine" hidden>Kelola Toko Saya</button>
+      </div>
+    </div>
+    <div id="tk-err" class="notice err" hidden></div>
+
+    <section class="panel tk-promo-sec" id="tk-promo-wrap" hidden aria-labelledby="tk-promo-title">
+      <div class="tk-promo-head">
+        <h3 id="tk-promo-title">Toko Sedang Promo</h3>
+        <span class="hint">Geser ke samping &amp; klik toko untuk melihat produknya</span>
+      </div>
+      <div id="tk-promo-scroll" class="tk-promo-scroll"></div>
+    </section>
+
+    <section class="panel" aria-label="Filter Produk UMKM">
+      <div class="filterbar">
+        <div class="field">
+          <label for="tk-q">Cari produk atau nama toko</label>
+          <input type="search" id="tk-q" placeholder="Contoh: nasi uduk, laundry, galon...">
+        </div>
+        <div class="field">
+          <label for="tk-kat">Kategori</label>
+          <select id="tk-kat">
+            <option value="">Semua kategori</option>
+            <option value="Makanan &amp; Minuman">Makanan &amp; Minuman</option>
+            <option value="Sembako &amp; Harian">Sembako &amp; Harian</option>
+            <option value="Jasa">Jasa</option>
+            <option value="Fashion &amp; Rumah Tangga">Fashion &amp; Rumah Tangga</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+      </div>
+      <div id="tk-active-store" class="tk-active-store" hidden></div>
+    </section>
+
+    <div id="tk-grid" class="tk-grid"></div>
+  </section>
   <!-- ===== RONDA (semua orang) ===== -->
   <section class="tabpanel" id="tab-ronda" role="tabpanel" hidden>
     <div class="toolbar">
@@ -1350,6 +1400,140 @@
       <div id="pa-list" class="kal-ev-list"></div>
     </section>
 
+    <section class="panel" id="prof-toko-panel" hidden aria-labelledby="ptk-title">
+      <header>
+        <div>
+          <h3 id="ptk-title">Toko UMKM Saya</h3>
+          <span class="hint">Buka toko gratis untuk warga RT 007. Pesanan masuk langsung ke WhatsApp Anda.</span>
+        </div>
+        <div class="group">
+          <button type="button" class="btn small" id="btn-ptk-open">Buka Toko</button>
+          <button type="button" class="btn ghost small" id="btn-ptk-addprod" hidden>Tambah Produk</button>
+        </div>
+      </header>
+      <div id="ptk-store-info"></div>
+
+      <form id="ptk-form" hidden novalidate autocomplete="off" style="margin-top:14px;">
+        <div class="grid">
+          <div class="field">
+            <label for="ptk-nama">Nama Toko</label>
+            <input type="text" id="ptk-nama" maxlength="80" placeholder="Contoh: Warung Ibu Ani">
+          </div>
+          <div class="field">
+            <label for="ptk-pemilik">Nama Pemilik</label>
+            <input type="text" id="ptk-pemilik" maxlength="80" placeholder="Contoh: Ibu Ani">
+          </div>
+          <div class="field">
+            <label for="ptk-wa">Nomor WhatsApp</label>
+            <input type="tel" id="ptk-wa" maxlength="25" placeholder="Contoh: 081234567890">
+          </div>
+          <div class="field">
+            <label for="ptk-alamat">Gang &amp; No. Rumah</label>
+            <input type="text" id="ptk-alamat" maxlength="80" placeholder="Contoh: Gang Merpati No. C6/18">
+          </div>
+          <div class="field">
+            <label for="ptk-kat">Kategori Utama</label>
+            <select id="ptk-kat">
+              <option value="Makanan &amp; Minuman">Makanan &amp; Minuman</option>
+              <option value="Sembako &amp; Harian">Sembako &amp; Harian</option>
+              <option value="Jasa">Jasa</option>
+              <option value="Fashion &amp; Rumah Tangga">Fashion &amp; Rumah Tangga</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="check" for="ptk-promo-aktif" style="margin-top:24px;">
+              <input type="checkbox" id="ptk-promo-aktif">
+              <span>Toko sedang mengadakan promo</span>
+            </label>
+          </div>
+          <div class="field wide" id="ptk-promo-field" hidden>
+            <label for="ptk-promo-teks">Teks Promo (tampil di deretan atas Toko UMKM)</label>
+            <input type="text" id="ptk-promo-teks" maxlength="80" placeholder="Contoh: Diskon 10% &amp; Gratis Ongkir se-RT 007">
+          </div>
+          <div class="field wide">
+            <label for="ptk-desk">Deskripsi Singkat Toko (opsional)</label>
+            <input type="text" id="ptk-desk" maxlength="200" placeholder="Contoh: Buka setiap hari 07.00 - 20.00 WIB, menerima pesanan harian.">
+          </div>
+          <div class="field wide">
+            <label for="ptk-foto">Foto / Logo Toko (opsional, otomatis dikompres)</label>
+            <input type="file" id="ptk-foto" accept="image/jpeg,image/png,image/webp">
+            <span class="hint" id="ptk-foto-info">Setelah Simpan Toko, klik tombol <strong>Tambah Produk</strong> untuk memasukkan foto &amp; harga produk/jasa Anda.</span>
+            <img id="ptk-preview" alt="Pratinjau foto toko" hidden style="max-height:120px;border-radius:10px;margin-top:8px;object-fit:contain;">
+          </div>
+        </div>
+        <div class="actions" style="margin-top:14px;">
+          <button type="submit" class="btn" id="ptk-save">Simpan Toko</button>
+          <button type="button" class="btn ghost" id="ptk-cancel">Batal</button>
+          <span class="hint" id="ptk-msg" role="status"></span>
+        </div>
+      </form>
+
+      <form id="ptk-prod-form" hidden novalidate autocomplete="off" style="margin-top:14px;">
+        <h4 id="ptk-prod-title" style="margin:0 0 10px;">Tambah Produk</h4>
+        <div class="grid">
+          <div class="field">
+            <label for="ptkp-nama">Nama Produk / Jasa</label>
+            <input type="text" id="ptkp-nama" maxlength="100" placeholder="Contoh: Nasi Uduk Komplit">
+          </div>
+          <div class="field">
+            <label for="ptkp-kat">Kategori</label>
+            <select id="ptkp-kat">
+              <option value="Makanan &amp; Minuman">Makanan &amp; Minuman</option>
+              <option value="Sembako &amp; Harian">Sembako &amp; Harian</option>
+              <option value="Jasa">Jasa</option>
+              <option value="Fashion &amp; Rumah Tangga">Fashion &amp; Rumah Tangga</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ptkp-harga">Harga (Rp)</label>
+            <input type="number" id="ptkp-harga" min="0" step="500" inputmode="numeric" placeholder="Contoh: 15000">
+          </div>
+          <div class="field">
+            <label for="ptkp-satuan">Satuan (opsional)</label>
+            <input type="text" id="ptkp-satuan" maxlength="30" placeholder="Contoh: porsi, pcs, kg, jam">
+          </div>
+          <div class="field">
+            <label for="ptkp-status">Status Produk</label>
+            <select id="ptkp-status">
+              <option value="Buka">Buka</option>
+              <option value="Tutup">Tutup</option>
+              <option value="Tidak bisa DO">Tidak bisa DO</option>
+              <option value="Habis">Habis</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="check" for="ptkp-promo-aktif" style="margin-top:24px;">
+              <input type="checkbox" id="ptkp-promo-aktif">
+              <span>Produk sedang promo</span>
+            </label>
+          </div>
+          <div class="field wide" id="ptkp-promo-field" hidden>
+            <label for="ptkp-promo-teks">Label Promo Produk (opsional)</label>
+            <input type="text" id="ptkp-promo-teks" maxlength="40" placeholder="Contoh: Diskon 20% atau Beli 2 Gratis 1">
+          </div>
+          <div class="field wide">
+            <label for="ptkp-desk">Deskripsi Produk (opsional)</label>
+            <textarea id="ptkp-desk" rows="2" maxlength="300" placeholder="Contoh: Isi nasi uduk, ayam goreng, sambal kacang, kerupuk."></textarea>
+          </div>
+          <div class="field wide">
+            <label for="ptkp-foto">Foto Produk (otomatis dikompres ringan)</label>
+            <input type="file" id="ptkp-foto" accept="image/jpeg,image/png,image/webp">
+            <span class="hint" id="ptkp-foto-info"></span>
+            <img id="ptkp-preview" alt="Pratinjau foto produk" hidden style="max-height:140px;border-radius:10px;margin-top:8px;object-fit:contain;">
+          </div>
+        </div>
+        <div class="actions" style="margin-top:14px;">
+          <button type="submit" class="btn" id="ptkp-save">Simpan Produk</button>
+          <button type="button" class="btn ghost" id="ptkp-cancel">Batal</button>
+          <span class="hint" id="ptkp-msg" role="status"></span>
+        </div>
+      </form>
+
+      <div id="ptk-prod-list" style="margin-top:14px;"></div>
+    </section>
+
     <section class="panel" id="prof-admin-verif" hidden aria-labelledby="pav-title">
       <header>
         <div>
@@ -1373,6 +1557,49 @@
   </svg>
   <span>Lapor Darurat</span>
 </button>
+
+<div class="proof" id="apk-modal" role="dialog" aria-modal="true" aria-labelledby="apk-title" hidden>
+  <div class="proof-card apk-modal-card">
+    <div class="proof-head">
+      <div class="apk-head-title">
+        <img src="logo.png" width="36" height="36" alt="" style="border-radius:8px;background:#fff;padding:2px;">
+        <div>
+          <h2 id="apk-title" style="margin:0;font-size:1.1rem;">Aplikasi Android WargaSeven</h2>
+          <span class="hint">Lebih praktis dengan notifikasi darurat &amp; ronda langsung di HP</span>
+        </div>
+      </div>
+      <button type="button" class="btn ghost small" id="apk-close">Tutup</button>
+    </div>
+    <div class="apk-body">
+      <a id="apk-download" class="btn apk-dl-btn" href="wargaseven.apk" download>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Unduh APK Android (WargaSeven)</span>
+      </a>
+      <div class="apk-steps">
+        <strong>Cara Install APK di HP Android:</strong>
+        <ol>
+          <li>Tekan tombol <strong>Unduh APK Android</strong> di atas dan tunggu sampai file <code>.apk</code> selesai terunduh.</li>
+          <li>Buka file <code>.apk</code> dari notifikasi browser atau folder <strong>Unduhan (Downloads)</strong>.</li>
+          <li>Jika muncul peringatan keamanan <em>"Sumber tidak dikenal"</em>, pilih <strong>Setelan</strong> lalu aktifkan <strong>Izinkan dari sumber ini</strong>.</li>
+          <li>Tekan <strong>Instal</strong>, tunggu hingga selesai, lalu buka aplikasi <strong>WargaSeven</strong>.</li>
+        </ol>
+      </div>
+      <div class="actions" style="margin-top:12px;justify-content:flex-end;">
+        <button type="button" class="btn ghost small" id="apk-later">Tutup &amp; Lanjutkan di Web</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="proof" id="tk-modal" role="dialog" aria-modal="true" aria-labelledby="tkm-title" hidden>
+  <div class="proof-card tk-modal-card">
+    <div class="proof-head">
+      <h2 id="tkm-title">Detail Produk</h2>
+      <button type="button" class="btn ghost small" id="tkm-close">Tutup</button>
+    </div>
+    <div id="tkm-body" class="tkm-body"></div>
+  </div>
+</div>
 
 <div class="proof darurat-modal" id="darurat-modal" role="dialog" aria-modal="true" aria-labelledby="darurat-title" hidden>
   <div class="proof-card darurat-card">
