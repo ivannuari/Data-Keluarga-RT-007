@@ -6735,32 +6735,35 @@
     });
   }
 
-  // Panel Unduh APK Android saat pertama kali membuka portal di browser
+  // Panel Unduh APK Android: selalu muncul saat buka/refresh web selama belum Sign In
   (function initApkModal() {
     var modal = $("#apk-modal");
     if (!modal) return;
     var cap = window.Capacitor;
     if (cap && cap.isNativePlatform && cap.isNativePlatform()) return;
     var dl = $("#apk-download");
-    if (dl && conf && conf.APK_URL) dl.href = conf.APK_URL;
-    function closeApk() {
-      modal.hidden = true;
-      try { localStorage.setItem("rt007_apk_seen", "1"); } catch (e) {}
+    if (dl) {
+      var rawApk = (conf && conf.APK_URL) || "wargaseven.apk";
+      try { dl.href = new URL(rawApk, window.location.href).href; } catch (e) { dl.href = rawApk; }
+      dl.setAttribute("download", "wargaseven.apk");
     }
+    function closeApk() { modal.hidden = true; }
     $("#apk-close").addEventListener("click", closeApk);
-    $("#apk-later").addEventListener("click", closeApk);
     if ($("#btn-apk-open")) {
       $("#btn-apk-open").addEventListener("click", function () { modal.hidden = false; });
     }
     modal.addEventListener("click", function (e) { if (e.target === e.currentTarget) closeApk(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !modal.hidden) closeApk(); });
-    try {
-      if (!localStorage.getItem("rt007_apk_seen")) {
-        modal.hidden = false;
-      }
-    } catch (e) {
+    if (!sb || !sb.auth || !sb.auth.getSession) {
       modal.hidden = false;
+      return;
     }
+    sb.auth.getSession().then(function (res) {
+      var hasUser = !!(res && res.data && res.data.session && res.data.session.user);
+      if (!hasUser) modal.hidden = false;
+    }).catch(function () {
+      modal.hidden = false;
+    });
   })();
 
   resetPrForm();
