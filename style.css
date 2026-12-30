@@ -777,7 +777,11 @@ a.btn.adwa { color: #fff; }
 .tico { display: inline-grid; place-items: center; }
 .tico svg { width: 18px; height: 18px; }
 @media (max-width: 760px) {
+  .sticky-nav { display: contents; }
   .mob-bar {
+    position: sticky;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    z-index: 16;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -786,7 +790,7 @@ a.btn.adwa { color: #fff; }
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(25, 65, 112, 0.06);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
   }
   .mob-menu-btn {
     display: inline-flex;
@@ -1628,6 +1632,9 @@ a.btn.adwa { color: #fff; }
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+@media (max-width: 760px) {
+  .sticky-nav { display: contents; position: static; }
 }
 
 /* ===== Header & Navbar Simpel untuk Tampilan PC ===== */

@@ -579,20 +579,68 @@
   }
   async function onGoogleLogin() {
     if (!sb) return;
-    var btn = $("#btn-login-google"), msg = $("#login-msg");
-    btn.disabled = true;
-    msg.textContent = "Membuka login Google...";
+    var btn = $("#btn-login-google"), btnUp = $("#btn-signup-google"), msg = $("#login-msg");
+    if (btn) btn.disabled = true;
+    if (btnUp) btnUp.disabled = true;
+    if (msg) msg.textContent = "Membuka login Google...";
     try {
+      var cap = window.Capacitor;
+      var isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+      if (isNative && cap.Plugins && cap.Plugins.Browser) {
+        var resNat = await sb.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo: "id.rt007.warga://login-callback", skipBrowserRedirect: true }
+        });
+        if (resNat && resNat.error) throw resNat.error;
+        if (resNat && resNat.data && resNat.data.url) {
+          await cap.Plugins.Browser.open({ url: resNat.data.url });
+          if (btn) btn.disabled = false;
+          if (btnUp) btnUp.disabled = false;
+          if (msg) msg.textContent = "Selesaikan login Google di browser, lalu kembali ke aplikasi.";
+          return;
+        }
+      }
       var res = await sb.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: window.location.origin + window.location.pathname }
       });
       if (res && res.error) throw res.error;
     } catch (e) {
-      btn.disabled = false;
-      msg.textContent = "Login Google belum aktif di Supabase atau gagal dibuka.";
+      if (btn) btn.disabled = false;
+      if (btnUp) btnUp.disabled = false;
+      if (msg) msg.textContent = "Login Google belum aktif di Supabase atau gagal dibuka.";
     }
   }
+  (function initNativeOAuthCallback() {
+    var cap = window.Capacitor;
+    var AppPlugin = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.App;
+    if (!AppPlugin) return;
+    AppPlugin.addListener("appUrlOpen", async function (ev) {
+      var urlStr = (ev && ev.url) || "";
+      if (urlStr.indexOf("id.rt007.warga://login-callback") !== 0) return;
+      try {
+        if (cap.Plugins.Browser && cap.Plugins.Browser.close) {
+          await cap.Plugins.Browser.close().catch(function () {});
+        }
+        var u = new URL(urlStr);
+        var code = u.searchParams.get("code");
+        var hashParams = new URLSearchParams((u.hash || "").replace(/^#/, ""));
+        var at = hashParams.get("access_token");
+        var rt = hashParams.get("refresh_token");
+        if (code && sb && sb.auth && sb.auth.exchangeCodeForSession) {
+          var r1 = await sb.auth.exchangeCodeForSession(code);
+          if (r1 && r1.error) throw r1.error;
+        } else if (at && rt && sb && sb.auth && sb.auth.setSession) {
+          var r2 = await sb.auth.setSession({ access_token: at, refresh_token: rt });
+          if (r2 && r2.error) throw r2.error;
+        }
+        if ($("#loginPanel")) $("#loginPanel").hidden = true;
+        flashTemp("Berhasil masuk dengan akun Google.", "ok");
+      } catch (e) {
+        flash("Login Google gagal diselesaikan di aplikasi: " + (e && e.message ? e.message : "coba lagi."), "err");
+      }
+    });
+  })();
   function switchAuthTab(mode) {
     var up = mode === "up";
     $("#auth-tab-in").setAttribute("aria-selected", String(!up));
