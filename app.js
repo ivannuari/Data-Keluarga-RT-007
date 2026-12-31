@@ -391,7 +391,7 @@
     var pr = state.profile || {};
     badge.textContent = state.staff
       ? state.label + (pr.nama ? " : " + pr.nama : "")
-      : state.email + " (bukan pengurus)";
+      : "Warga";
     $("#wf-nik").closest("label").hidden = !state.admin;
     if (!state.admin) $("#wf-nik").checked = false;
     var wl = $("#welcome");
@@ -515,14 +515,16 @@
   }
   async function loadPendingWargaAkun() {
     state.pendingWarga = [];
+    state.pendingWargaErr = null;
     if (!sb || !state.staff) return;
     try {
       var r = await sb.from("akun_warga").select("*").eq("status", "menunggu").order("created_at", { ascending: false });
-      if (!r.error && Array.isArray(r.data)) {
-        state.pendingWarga = r.data;
-        if (activeTab() === "profil") renderProfil();
-      }
-    } catch (e) { /* abaikan */ }
+      if (r.error) throw r.error;
+      state.pendingWarga = Array.isArray(r.data) ? r.data : [];
+    } catch (e) {
+      state.pendingWargaErr = e || {};
+    }
+    if (activeTab() === "profil") renderProfil();
   }
   async function refreshAuth(session) {
     state.signedIn = !!(session && session.user);
@@ -5546,23 +5548,31 @@
 
     // Panel persetujuan akun warga baru untuk Pengurus / PIC
     var pend = state.pendingWarga || [];
-    ap.hidden = !(state.staff && pend.length);
+    ap.hidden = !state.staff;
     if (!ap.hidden) {
       var pl = $("#pav-list");
       pl.textContent = "";
-      pend.forEach(function (a) {
-        pl.append(h("div", { class: "pjcard dipinjam", style: "margin-bottom:10px;" },
-          h("div", { class: "pjtop" },
-            h("span", { class: "pjtitle" }, a.nama_kepala),
-            h("span", { class: "pjbadge dipinjam" }, "Menunggu")),
-          h("div", { class: "pjmeta" },
-            h("div", {}, h("span", {}, "Email: "), h("strong", {}, a.email)),
-            h("div", {}, h("span", {}, "Alamat: "), h("strong", {}, [a.gang, a.no_rumah].filter(Boolean).join(" "))),
-            h("div", {}, h("span", {}, "4 digit akhir KK: "), h("strong", {}, a.kk_last4 || "-"))),
-          h("div", { class: "rowact left" },
-            h("button", { type: "button", class: "btn small", onclick: function () { approveWargaAkun(a, true); } }, "Setujui sebagai warga"),
-            h("button", { type: "button", class: "btn danger ghost small", onclick: function () { approveWargaAkun(a, false); } }, "Tolak"))));
-      });
+      if (state.pendingWargaErr) {
+        pl.append(h("p", { class: "notice err" }, errText(state.pendingWargaErr, "Gagal memuat daftar persetujuan akun warga. Pastikan supabase-akun-warga.sql & supabase-inventaris-pinjam.sql sudah dijalankan.")));
+      } else if (!pend.length) {
+        pl.append(h("div", { class: "rowact left" },
+          h("span", { class: "hint" }, "Belum ada pendaftar warga yang menunggu persetujuan."),
+          h("button", { type: "button", class: "btn ghost small", onclick: function () { loadPendingWargaAkun(); } }, "Muat ulang")));
+      } else {
+        pend.forEach(function (a) {
+          pl.append(h("div", { class: "pjcard dipinjam", style: "margin-bottom:10px;" },
+            h("div", { class: "pjtop" },
+              h("span", { class: "pjtitle" }, a.nama_kepala),
+              h("span", { class: "pjbadge dipinjam" }, "Menunggu")),
+            h("div", { class: "pjmeta" },
+              h("div", {}, h("span", {}, "Email: "), h("strong", {}, a.email)),
+              h("div", {}, h("span", {}, "Alamat: "), h("strong", {}, [a.gang, a.no_rumah].filter(Boolean).join(" "))),
+              h("div", {}, h("span", {}, "4 digit akhir KK: "), h("strong", {}, a.kk_last4 || "-"))),
+            h("div", { class: "rowact left" },
+              h("button", { type: "button", class: "btn small", onclick: function () { approveWargaAkun(a, true); } }, "Setujui sebagai warga"),
+              h("button", { type: "button", class: "btn danger ghost small", onclick: function () { approveWargaAkun(a, false); } }, "Tolak"))));
+        });
+      }
     }
     renderProfilToko();
   }
@@ -5601,9 +5611,19 @@
   async function approveWargaAkun(a, ok) {
     if (!sb || !state.staff) return;
     try {
-      var match = ok ? (state.warga || []).filter(function (w) {
-        return w.kepala_keluarga && w.nama.toLowerCase() === String(a.nama_kepala || "").toLowerCase();
-      })[0] : null;
+      var aNama = String(a.nama_kepala || "").trim().toLowerCase();
+      var aKk4 = digits(a.kk_last4 || "");
+      var aRumah = String(a.no_rumah || "").trim().toLowerCase();
+      var match = ok ? (
+        (state.warga || []).filter(function (w) {
+          return String(w.nama || "").trim().toLowerCase() === aNama && w.no_kk;
+        })[0]
+        || (state.warga || []).filter(function (w) {
+          var wKk4 = digits(w.no_kk || "").slice(-4);
+          var wRumah = String(w.no_rumah || "").trim().toLowerCase();
+          return aKk4.length === 4 && wKk4 === aKk4 && (!aRumah || wRumah === aRumah) && w.no_kk;
+        })[0]
+      ) : null;
       var patch = { status: ok ? "terverifikasi" : "ditolak", updated_at: new Date().toISOString() };
       if (match && match.no_kk) patch.no_kk = match.no_kk;
       var r = await sb.from("akun_warga").update(patch).eq("user_id", a.user_id);

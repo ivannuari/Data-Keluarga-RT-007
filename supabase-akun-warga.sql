@@ -27,6 +27,9 @@ create policy "akun_warga_staff_update"
   using (public.is_staff_rt())
   with check (public.is_staff_rt());
 
+grant usage on schema public to authenticated;
+grant select, insert, update on public.akun_warga to authenticated;
+
 -- RPC verifikasi otomatis: mencocokkan Nama (Suami / Istri / anggota dewasa sesuai KK) + Gang + No. Rumah + 4 digit akhir No. KK
 -- tanpa membuka akses baca tabel warga ke publik.
 create or replace function public.daftar_verifikasi_warga(
