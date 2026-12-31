@@ -4891,6 +4891,20 @@
   $("#loginPanel").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeLogin(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#loginPanel").hidden) closeLogin(); });
   $("#loginForm").addEventListener("submit", onLogin);
+  Array.prototype.forEach.call(document.querySelectorAll(".pass-toggle"), function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-pass-target");
+      var inp = id ? document.getElementById(id) : null;
+      if (!inp) return;
+      var show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", String(show));
+      btn.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi");
+      var eo = btn.querySelector(".eye-open"), ec = btn.querySelector(".eye-closed");
+      if (eo) eo.hidden = show;
+      if (ec) ec.hidden = !show;
+    });
+  });
   $("#btn-login-google").addEventListener("click", onGoogleLogin);
   $("#btn-signup-google").addEventListener("click", onGoogleLogin);
   $("#btn-logout").addEventListener("click", onLogout);

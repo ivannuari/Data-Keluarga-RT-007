@@ -2753,3 +2753,21 @@ body:not(.hero-theme) .btn-theme:hover { background: #f1f5f9; }
 .tkc-item:last-of-type { border-bottom: 0; }
 .tkc-item-info { min-width: 0; flex: 1; }
 .tkc-item-ctl { display: inline-flex; align-items: center; gap: 6px; }
+
+.pass-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+.pass-wrap input { width: 100%; padding-right: 42px; }
+.pass-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.pass-toggle:hover { color: var(--fg); background: var(--soft); }
